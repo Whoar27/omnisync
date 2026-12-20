@@ -316,7 +316,10 @@ public sealed class GraphDrive(
             cancellationToken);
         if (response.StatusCode != HttpStatusCode.NoContent)
         {
-            throw Rejected(response);
+            var code = ErrorCode(await response.Content.ReadAsStringAsync(cancellationToken));
+            throw new CloudException(response.StatusCode == HttpStatusCode.InsufficientStorage
+                ? "No hay espacio en la cuenta."
+                : $"No se pudo borrar para siempre ({(int)response.StatusCode} {code}).");
         }
     }
 

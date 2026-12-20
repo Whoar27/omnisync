@@ -127,6 +127,15 @@ internal static class LiveSync
                 }
             }
 
+            foreach (var (name, text) in new[] { ("vacio-nuevo.docx", ""), ("con-contenido.docx", "x") })
+            {
+                var item = await Put(name, text);
+                await drive.RecycleAsync(item.Id, null, default);
+                await Try($"{name}: sacar de la papelera", () => drive.RestoreAsync(item.Id, default));
+                await Try($"{name}: ¿existe?", async () => Console.WriteLine($"       vivo={await drive.IsLiveAsync(item.Id, default)}"));
+                await Try($"{name}: borrar para siempre", () => drive.DestroyAsync(item.Id, default));
+            }
+
             var doomed = await Put("revivir-y-borrar.txt", "x");
             await drive.RecycleAsync(doomed.Id, null, default);
             await Try("sacar de la papelera", () => drive.RestoreAsync(doomed.Id, default));

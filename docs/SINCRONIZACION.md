@@ -72,5 +72,10 @@ no debe causar daño.
 | Cursor de cambios caducado (410) | Listado completo sin borrar nada automáticamente |
 | Límite de peticiones (429) | Respetar Retry-After |
 | Sesión revocada o cuenta distinta | Pausar; no mezclar datos de otra cuenta |
+| Carpeta borrada en un lado con algo nuevo en el otro | Se recupera la carpeta |
+| Archivo contra carpeta, o dos elementos que quieren el mismo nombre | Lo local se aparta con otro nombre |
+| Movimientos de carpetas que dependen entre sí | Una carpeta por ronda; si no avanza, se olvida la base y se copia, sin borrar |
+| Dos nombres en el mismo lado que chocan, o rutas que salen de la carpeta | Se pausa el par |
+| Base de datos dañada | Se aparta sin borrarla, se crea otra y no se borra nada |
 | Dos instancias de la app | Solo se permite una |
 | Errores repetidos | Espera creciente y estado visible; nunca descartar el trabajo pendiente |

@@ -12,6 +12,9 @@ lee `docs/SINCRONIZACION.md` y usa la skill `motor-sync`.
 - El dueño del proyecto delega las decisiones técnicas: decide, anótalo en `docs/DECISIONES.md` y sigue.
 - Si pide solo una respuesta o revisión, no modifiques nada.
 - Cambios pequeños, con pruebas. No declares terminado nada sin ejecutar la skill `verificar`.
+- Lleva las tareas en `docs/TAREAS.md`. Cada tarea terminada y verificada se commitea por separado,
+  sin esperar a que lo pidan. No hagas `push` sin permiso.
+- Con la cuenta real, solo se toca `OmniSync/`. Nada fuera de ahí, nunca.
 - Prueba la sincronización solo con carpetas y cuentas de prueba, nunca con datos reales.
 
 ## Estructura

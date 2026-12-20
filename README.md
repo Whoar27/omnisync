@@ -39,7 +39,7 @@ dotnet test OmniSync.slnx
 ```
 
 Más detalle: [producto](docs/PRODUCTO.md) · [sincronización segura](docs/SINCRONIZACION.md) ·
-[arquitectura](docs/ARQUITECTURA.md) · [decisiones](docs/DECISIONES.md) · [plan](docs/PLAN.md)
+[arquitectura](docs/ARQUITECTURA.md) · [decisiones](docs/DECISIONES.md) · [plan](docs/PLAN.md) · [tareas](docs/TAREAS.md)
 
 ## Licencia y aviso
 Uso sujeto a [LICENSE.txt](LICENSE.txt). OmniSync no es un producto de Microsoft ni está afiliado a

@@ -13,6 +13,8 @@ Fecha inicial: 2026-12-20.
 | 7 | Cliente propio sobre Graph, MSAL para iniciar sesión | Control de reintentos y condiciones | SDK completo de Graph |
 | 8 | Velopack | Actualiza solo y no pide administrador | Inno Setup, MSIX, ClickOnce |
 
+| 9 | El plan es una ronda: lo que depende de otra operación espera a la siguiente | Evita reglas cruzadas difíciles de probar | Un plan único con todas las dependencias |
+
 ## Pendiente de una prueba técnica: cómo entran varias personas
 **Preferida:** cada persona con su cuenta y una carpeta que el dueño le comparte. Da privacidad y
 permite quitar el acceso.

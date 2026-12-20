@@ -862,7 +862,7 @@ public sealed class SyncService(
         }
 
         var previous = Config;
-        Save(previous.Account is null ? previous with { Account = account } : new AppConfig { Account = account, Theme = previous.Theme });
+        Save(previous.Account is null ? previous with { Account = account } : new AppConfig { Account = account, Theme = previous.Theme, StartInTray = previous.StartInTray });
         if (previous.Account is not null)
         {
             foreach (var folder in previous.Folders)
@@ -934,6 +934,8 @@ public sealed class SyncService(
 
     /// <summary>No espera el turno: no toca la sincronización y no debe perderse al cerrar.</summary>
     public void SetTheme(AppTheme theme) => Save(Config with { Theme = theme });
+
+    public void SetStartInTray(bool value) => Save(Config with { StartInTray = value });
 
     /// <summary>La persona confirma los borrados retenidos: se harán en el siguiente ciclo.</summary>
     public Task ApproveDeletionsAsync(string id) => LockedAsync(() =>

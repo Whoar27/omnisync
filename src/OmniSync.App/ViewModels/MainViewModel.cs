@@ -137,6 +137,19 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         }
     }
 
+    private bool? _startInTray;
+
+    public bool StartInTray
+    {
+        get => _startInTray ?? service?.Config.StartInTray ?? false;
+        set
+        {
+            _startInTray = value;
+            service?.SetStartInTray(value);
+            Raise(nameof(StartInTray));
+        }
+    }
+
     /// <summary>Posición en la lista: según Windows, claro, oscuro.</summary>
     public int ThemeIndex
     {

@@ -90,8 +90,8 @@ public partial class App : Application, IDisposable
         timer.Tick += async (_, _) => await _model.SyncAsync();
         timer.Start();
 
-        // Al arrancar con Windows no se muestra la ventana, salvo que falte algo por configurar.
-        var background = e.Args.Contains(AutoStart.BackgroundArgument);
+        // Al arrancar con Windows, o si así se eligió, no se muestra la ventana, salvo que falte algo por configurar.
+        var background = e.Args.Contains(AutoStart.BackgroundArgument) || _service.Config.StartInTray;
         if (!background)
         {
             window.Show();

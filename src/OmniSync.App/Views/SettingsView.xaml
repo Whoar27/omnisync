@@ -27,6 +27,9 @@
                         <CheckBox IsChecked="{Binding StartWithWindows}" Content="Abrir OmniSync al iniciar Windows" />
                         <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0"
                                    Text="Arranca oculto, junto al reloj, y sincroniza en segundo plano." />
+                        <CheckBox Margin="0,14,0,0" IsChecked="{Binding StartInTray}" Content="Abrir directamente en la bandeja" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0"
+                                   Text="Al abrir OmniSync no se muestra la ventana; se abre desde el icono junto al reloj." />
                     </StackPanel>
                 </Border>
 

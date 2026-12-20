@@ -18,6 +18,9 @@ public sealed record AppConfig
 {
     public AppTheme Theme { get; init; }
 
+    /// <summary>Al abrir la aplicación no se muestra la ventana: queda en la bandeja.</summary>
+    public bool StartInTray { get; init; }
+
     /// <summary>Cuenta de Microsoft a la que pertenecen las carpetas configuradas.</summary>
     public string? Account { get; init; }
 

@@ -840,18 +840,93 @@ public sealed class SyncService(
         return (await folders.ListFoldersAsync(root, cancellationToken)).Select(f => f.Name).Order().ToList();
     }
 
-    public Task SetPersonAsync(string name, CancellationToken cancellationToken) => LockedAsync(async () =>
+    /// <summary>El candado de cada persona: vive en su carpeta, junto a las que sincroniza, y nunca se sincroniza.</summary>
+    public const string AccessFile = ".omnisync-acceso";
+
+    private async Task<RemoteNode?> FindPersonAsync(string clean, CancellationToken cancellationToken)
     {
+        var root = await folders.EnsureAppFolderAsync(cancellationToken);
+        return (await folders.ListFoldersAsync(root, cancellationToken))
+            .FirstOrDefault(f => string.Equals(f.Name, clean, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Null solo si no hay candado. Si está pero no se puede leer, falla: un error de lectura nunca
+    /// se toma por «no hay candado», porque se crearía otro encima.
+    /// </summary>
+    private async Task<AccessLock?> ReadAccessAsync(string personFolderId, CancellationToken cancellationToken)
+    {
+        var node = await cloud.FindChildAsync(personFolderId, AccessFile, cancellationToken);
+        if (node is null)
+        {
+            return null;
+        }
+
+        const string Unreadable = "No se pudo leer la contraseña de esta persona. No se ha cambiado nada.";
+        if (node.Kind != ItemKind.File || node.Content is not { Size: > 0 and <= 4096 })
+        {
+            throw new CloudException(Unreadable);
+        }
+
+        using var memory = new MemoryStream();
+        await cloud.DownloadAsync(node.Id, memory, cancellationToken);
+        return AccessLock.Parse(System.Text.Encoding.UTF8.GetString(memory.ToArray())) ?? throw new CloudException(Unreadable);
+    }
+
+    /// <summary>Si esa persona ya tiene contraseña. Falso si no existe o nunca la creó.</summary>
+    public async Task<bool> PersonHasPasswordAsync(string name, CancellationToken cancellationToken)
+    {
+        var clean = FolderRules.CleanName(name) ?? throw new ArgumentException("Ese nombre no es válido.", nameof(name));
+        var person = await FindPersonAsync(clean, cancellationToken);
+        return person is not null && await ReadAccessAsync(person.Id, cancellationToken) is not null;
+    }
+
+    /// <summary>
+    /// Entra como esa persona. Si no tiene contraseña, esta será la suya; si la tiene, tiene que coincidir.
+    /// </summary>
+    public Task SetPersonAsync(string name, string password, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(password);
         var clean = FolderRules.CleanName(name) ?? throw new ArgumentException("Ese nombre no es válido.", nameof(name));
         if (Config.Folders.Count > 0 && !string.Equals(clean, Config.Person, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Quita las carpetas antes de cambiar de persona.");
         }
 
-        var root = await folders.EnsureAppFolderAsync(cancellationToken);
-        var person = await folders.EnsureFolderAsync(root, clean, cancellationToken);
-        Save(Config with { Person = person.Name, PersonFolderId = person.Id });
+        var person = await FindPersonAsync(clean, cancellationToken);
+        var access = person is null ? null : await ReadAccessAsync(person.Id, cancellationToken);
+        if (access is null)
+        {
+            // Se comprueba antes de crear nada: una contraseña floja no deja carpetas a medias.
+            if (AccessLock.Check(password) is { } weak)
+            {
+                throw new ArgumentException(weak, nameof(password));
+            }
+
+            person ??= await folders.EnsureFolderAsync(await folders.EnsureAppFolderAsync(cancellationToken), clean, cancellationToken);
+            using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(AccessLock.Create(password).ToJson()));
+            try
+            {
+                await cloud.UploadAsync(person.Id, AccessFile, content, null, null, cancellationToken);
+            }
+            catch (CloudException)
+            {
+                // Otro equipo se adelantó: manda el candado que ya está, no el nuestro.
+                access = await ReadAccessAsync(person.Id, cancellationToken) ?? throw new CloudException(
+                    "No se pudo guardar la contraseña. Inténtalo de nuevo.");
+            }
+        }
+
+        if (access is not null && !access.Verify(password))
+        {
+            await Task.Delay(WrongPasswordDelay, cancellationToken); // Frena probar contraseñas a ritmo de máquina.
+            throw new InvalidOperationException("La contraseña no es correcta.");
+        }
+
+        Save(Config with { Person = person!.Name, PersonFolderId = person.Id });
     }, cancellationToken);
+
+    private static readonly TimeSpan WrongPasswordDelay = TimeSpan.FromSeconds(1);
 
     /// <summary>Con otra cuenta las carpetas configuradas ya no valen: se quitan, sin borrar archivos.</summary>
     public Task UseAccountAsync(string account) => LockedAsync(() =>

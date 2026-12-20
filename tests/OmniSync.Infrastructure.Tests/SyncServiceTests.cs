@@ -1,3 +1,4 @@
+using OmniSync.Core.Setup;
 using OmniSync.Infrastructure.Data;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Engine;
@@ -12,7 +13,13 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
     private readonly FakeCloud _cloud = new();
     private readonly SyncService _service;
 
-    public SyncServiceTests() => _service = Create();
+    private const string Password = "la-clave-de-homero";
+
+    public SyncServiceTests()
+    {
+        AccessLock.DefaultIterations = 1_000;
+        _service = Create();
+    }
 
     public void Dispose()
     {
@@ -63,9 +70,92 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
             _temp.Write($"{name}/f{i}.txt", name + i);
         }
 
-        await _service.SetPersonAsync("homero", default);
+        await _service.SetPersonAsync("homero", Password, default);
         await _service.AddFolderAsync(_temp.Full(name), name, default);
         return _service.Config.Folders[^1];
+    }
+
+    private RemoteNode? AccessNode(string person)
+    {
+        var folder = _cloud.Nodes.Values.FirstOrDefault(n => n.ParentId == FakeCloud.RootId && n.Name == person);
+        return folder is null ? null : _cloud.Nodes.Values.FirstOrDefault(n => n.ParentId == folder.Id && n.Name == SyncService.AccessFile);
+    }
+
+    [Fact]
+    public async Task A_new_person_needs_a_password_and_it_is_stored_only_as_a_fingerprint()
+    {
+        Assert.False(await _service.PersonHasPasswordAsync("homero", default));
+
+        await _service.SetPersonAsync("homero", Password, default);
+
+        Assert.True(await _service.PersonHasPasswordAsync("homero", default));
+        var text = System.Text.Encoding.UTF8.GetString(_cloud.Contents[AccessNode("homero")!.Id]);
+        Assert.DoesNotContain(Password, text, StringComparison.Ordinal);
+        Assert.Equal("homero", _service.Config.Person);
+    }
+
+    [Fact]
+    public async Task A_weak_password_creates_nothing_in_the_cloud()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SetPersonAsync("homero", "corta", default));
+
+        Assert.Empty(_cloud.Nodes);
+        Assert.Null(_service.Config.Person);
+    }
+
+    [Fact]
+    public async Task Choosing_an_existing_person_asks_for_the_same_password()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        await _service.SignOutAsync();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.SetPersonAsync("HOMERO", "otra-contraseña-distinta", default));
+
+        Assert.Contains("contraseña", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(_service.Config.Person);
+
+        await _service.SetPersonAsync("HOMERO", Password, default);
+        Assert.Equal("homero", _service.Config.Person);
+    }
+
+    [Fact]
+    public async Task A_person_who_already_existed_without_a_password_must_create_one()
+    {
+        _cloud.Add(FakeCloud.RootId, "marge");
+
+        Assert.False(await _service.PersonHasPasswordAsync("marge", default));
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SetPersonAsync("marge", "corta", default));
+        Assert.Null(AccessNode("marge"));
+
+        await _service.SetPersonAsync("marge", Password, default);
+
+        Assert.NotNull(AccessNode("marge"));
+    }
+
+    [Fact]
+    public async Task An_unreadable_lock_is_never_replaced()
+    {
+        var folder = _cloud.Add(FakeCloud.RootId, "bart");
+        var broken = _cloud.Add(folder.Id, SyncService.AccessFile, "esto no es un candado"u8.ToArray());
+
+        await Assert.ThrowsAsync<CloudException>(() => _service.SetPersonAsync("bart", Password, default));
+        await Assert.ThrowsAsync<CloudException>(() => _service.PersonHasPasswordAsync("bart", default));
+
+        Assert.Equal("esto no es un candado", System.Text.Encoding.UTF8.GetString(_cloud.Contents[broken.Id]));
+        Assert.Null(_service.Config.Person);
+    }
+
+    [Fact]
+    public async Task The_lock_does_not_show_up_as_a_person_or_get_synced()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        var folder = await AddAsync("Documentos", files: 1);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal(["homero"], await _service.ListPeopleAsync(default));
+        Assert.NotNull(AccessNode("homero"));
+        Assert.False(File.Exists(Path.Combine(folder.LocalPath, SyncService.AccessFile)));
     }
 
     [Fact]
@@ -78,8 +168,10 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
 
         Assert.All(_service.Status, s => Assert.Equal(FolderState.UpToDate, s.State));
         var person = _cloud.Nodes.Values.Single(n => n.Name == "homero");
-        Assert.Equal(["Documentos", "Fotos"], _cloud.Nodes.Values.Where(n => n.ParentId == person.Id).Select(n => n.Name).Order());
-        Assert.Equal(6, _cloud.Nodes.Count);
+        Assert.Equal(
+            [SyncService.AccessFile, "Documentos", "Fotos"],
+            _cloud.Nodes.Values.Where(n => n.ParentId == person.Id).Select(n => n.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(7, _cloud.Nodes.Count); // La carpeta de la persona, su candado, dos carpetas y tres archivos.
     }
 
     [Fact]

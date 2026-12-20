@@ -87,7 +87,8 @@ internal static class Screenshots
             Write(window, Path.Combine(folder, name + ".png"));
         }
 
-        foreach (var step in new[] { Screen.SignIn, Screen.Person, Screen.Folders })
+        model.AskPassword("homero", creating: true, resume: false);
+        foreach (var step in new[] { Screen.SignIn, Screen.Person, Screen.Folders, Screen.Password })
         {
             model.Step = step;
             Capture($"{(int)step + 1}-{step}");

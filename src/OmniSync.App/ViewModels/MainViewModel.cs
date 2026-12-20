@@ -20,6 +20,7 @@ public enum Screen
     Person,
     Folders,
     Status,
+    Password,
 }
 
 public enum Section
@@ -406,14 +407,79 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         });
     }
 
+    // ---- La contraseña de la persona ----
+
+    private bool _resume;
+
+    public string PasswordPerson { get; private set; } = "";
+
+    public bool CreatingPassword { get; private set; }
+
+    public string PasswordTitle => CreatingPassword ? "Crea tu contraseña" : "Escribe tu contraseña";
+
+    public string PasswordHelp => CreatingPassword
+        ? $"Será la llave de la carpeta de «{PasswordPerson}». Se te pedirá cada vez que elijas este nombre en un equipo. Mínimo {AccessLock.MinLength} caracteres."
+        : $"Para abrir la carpeta de «{PasswordPerson}».";
+
+    public Visibility ConfirmVisibility => CreatingPassword ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Al completar la contraseña de quien ya estaba configurado no hay a dónde volver.</summary>
+    public Visibility BackVisibility => _resume ? Visibility.Collapsed : Visibility.Visible;
+
+    internal void AskPassword(string person, bool creating, bool resume)
+    {
+        PasswordPerson = person;
+        CreatingPassword = creating;
+        _resume = resume;
+        Raise(nameof(PasswordPerson));
+        Raise(nameof(CreatingPassword));
+        Raise(nameof(PasswordTitle));
+        Raise(nameof(PasswordHelp));
+        Raise(nameof(ConfirmVisibility));
+        Raise(nameof(BackVisibility));
+        Step = Screen.Password;
+    }
+
+    /// <summary>Primero se mira si la persona ya tiene contraseña: según eso se pide o se crea.</summary>
     public async Task ChoosePersonAsync(string name)
     {
-        await RunAsync("Preparando tu carpeta en OneDrive…", async () =>
+        await RunAsync("Comprobando…", async () =>
         {
-            await service!.SetPersonAsync(name, CancellationToken.None);
+            var clean = FolderRules.CleanName(name) ?? throw new ArgumentException("Ese nombre no es válido.");
+            var has = await service!.PersonHasPasswordAsync(clean, CancellationToken.None);
+            AskPassword(clean, creating: !has, resume: false);
+        });
+    }
+
+    public async Task ConfirmPasswordAsync(string password, string confirm)
+    {
+        if (CreatingPassword && password != confirm)
+        {
+            Error = "Las dos contraseñas no coinciden.";
+            return;
+        }
+
+        await RunAsync("Comprobando…", async () =>
+        {
+            await service!.SetPersonAsync(PasswordPerson, password, CancellationToken.None);
             Person = service.Config.Person!;
+            if (_resume)
+            {
+                _resume = false;
+                Step = Screen.Status;
+                Refresh();
+                return;
+            }
+
             ShowChoices(selectAll: true);
         });
+        await SyncAsync();
+    }
+
+    public void BackToPeople()
+    {
+        Error = "";
+        Step = Screen.Person;
     }
 
     /// <param name="selectAll">Solo al configurar por primera vez se ofrecen ya marcadas.</param>
@@ -754,6 +820,14 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         if (service.Config.Person is { } person)
         {
             Person = person;
+
+            // Quien ya estaba configurado sin contraseña tiene que crearla antes de seguir.
+            if (await MissingPasswordAsync(person))
+            {
+                AskPassword(person, creating: true, resume: true);
+                return;
+            }
+
             Step = Screen.Status;
             Refresh();
             return;
@@ -768,6 +842,18 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         Raise(nameof(PeopleVisibility));
         Raise(nameof(NewPersonTitle));
         Step = Screen.Person;
+    }
+
+    private async Task<bool> MissingPasswordAsync(string person)
+    {
+        try
+        {
+            return !await service!.PersonHasPasswordAsync(person, CancellationToken.None);
+        }
+        catch (Exception error) when (error is CloudException or System.Net.Http.HttpRequestException or OperationCanceledException)
+        {
+            return false; // Sin red no se puede comprobar: se sigue como hasta ahora.
+        }
     }
 
     private async Task RunAsync(string busy, Func<Task> action)

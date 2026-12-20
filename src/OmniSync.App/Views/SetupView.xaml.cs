@@ -28,6 +28,29 @@ public partial class SetupView : UserControl
         }
     }
 
+    private async void OnPassword(object sender, RoutedEventArgs e) => await Model.ConfirmPasswordAsync(Pass.Password, Confirm.Password);
+
+    private async void OnPasswordKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            await Model.ConfirmPasswordAsync(Pass.Password, Confirm.Password);
+        }
+    }
+
+    private void OnBack(object sender, RoutedEventArgs e) => Model.BackToPeople();
+
+    /// <summary>Cada vez que se abre, los campos empiezan vacíos y el cursor en el primero.</summary>
+    private void OnPasswordPageShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            Pass.Clear();
+            Confirm.Clear();
+            Pass.Focus();
+        }
+    }
+
     private async void OnConfirmFolders(object sender, RoutedEventArgs e) => await Model.ConfirmChoicesAsync();
 
     private void OnCancel(object sender, RoutedEventArgs e) => Model.CancelChoices();

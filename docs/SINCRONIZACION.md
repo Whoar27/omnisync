@@ -89,3 +89,7 @@ no debe causar daño.
 | Vaciar la Papelera con algo ya restaurado por otro lado | No se borra: solo sale de la lista |
 | Vaciar la Papelera y la copia del equipo no coincide | La copia se queda en la Papelera de Windows |
 | Restaurar varios y alguno falla | El que falla sigue en la Papelera, dentro de su carpeta |
+| Elegir persona: leer su contraseña falla o el archivo está dañado | No se crea otra encima ni se entra: se avisa. «No hay candado» solo si la nube dice que no existe |
+| Dos equipos crean la contraseña del mismo nombre a la vez | Gana el primero; el otro se compara con el que ya está |
+| Contraseña floja al crear | No se crea nada en la nube |
+| El archivo del candado en la carpeta de la persona | No es una persona ni forma parte de ninguna carpeta sincronizada; la sincronización no lo toca |

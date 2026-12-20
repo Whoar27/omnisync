@@ -10,10 +10,14 @@ public static class FolderRules
     private static readonly SearchValues<char> Forbidden = SearchValues.Create("\\/:*?\"<>|");
 
     /// <summary>El nombre limpio para usarlo como carpeta, o null si no sirve.</summary>
+    /// <summary>Los nombres que empiezan así son de la aplicación (por ejemplo, el candado de cada persona).</summary>
+    public const string Reserved = ".omnisync";
+
     public static string? CleanName(string? name)
     {
         var clean = name?.Trim().TrimEnd('.').Trim() ?? "";
         return clean.Length is 0 or > MaxNameLength
+            || clean.StartsWith(Reserved, StringComparison.OrdinalIgnoreCase)
             || clean.AsSpan().IndexOfAny(Forbidden) >= 0
             || clean.Any(char.IsControl)
             ? null

@@ -27,6 +27,10 @@
                 <DockPanel LastChildFill="False" Visibility="{Binding Step, Converter={StaticResource Is}, ConverterParameter=Person}">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Continuar" Click="OnNewPerson" />
                 </DockPanel>
+                <DockPanel LastChildFill="False" Visibility="{Binding Step, Converter={StaticResource Is}, ConverterParameter=Password}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Continuar" Click="OnPassword" />
+                    <Button DockPanel.Dock="Left" Content="Atrás" Click="OnBack" Visibility="{Binding BackVisibility}" />
+                </DockPanel>
                 <DockPanel LastChildFill="False" Visibility="{Binding Step, Converter={StaticResource Is}, ConverterParameter=Folders}">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Continuar" Click="OnConfirmFolders" />
                     <Button DockPanel.Dock="Right" Content="Cancelar" Click="OnCancel" Margin="0,0,8,0"
@@ -69,6 +73,21 @@
                             <TextBlock Style="{StaticResource Muted}"
                                        Text="Quien use esta misma cuenta de Microsoft puede ver y cambiar los archivos de todas las carpetas." />
                         </DockPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+            <Grid x:Name="PasswordPage" IsVisibleChanged="OnPasswordPageShown"
+                  Visibility="{Binding Step, Converter={StaticResource Is}, ConverterParameter=Password}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel MaxWidth="520" HorizontalAlignment="Center" Margin="0,16,0,0">
+                        <TextBlock Style="{StaticResource Title}" Text="{Binding PasswordTitle}" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,18" Text="{Binding PasswordHelp}" />
+                        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,8" Text="Contraseña" />
+                        <PasswordBox x:Name="Pass" FontSize="15" Padding="12,9" KeyDown="OnPasswordKeyDown" />
+                        <StackPanel Visibility="{Binding ConfirmVisibility}">
+                            <TextBlock Style="{StaticResource SectionTitle}" Margin="0,14,0,8" Text="Repite la contraseña" />
+                            <PasswordBox x:Name="Confirm" FontSize="15" Padding="12,9" KeyDown="OnPasswordKeyDown" />
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

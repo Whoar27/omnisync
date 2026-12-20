@@ -121,7 +121,7 @@ internal static class Screenshots
 
         var dialog = new Dialog(
             window, "Enviar a la Papelera",
-            "«notas.txt» irá a la Papelera de reciclaje de este equipo. Al sincronizar, la copia de OneDrive irá a la papelera de OneDrive.",
+            "«notas.txt» irá a la Papelera. Podrás restaurarlo desde la sección Papelera.",
             "Enviar", cancellable: true);
         dialog.Show();
         dialog.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

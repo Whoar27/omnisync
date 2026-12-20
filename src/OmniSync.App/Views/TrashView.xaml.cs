@@ -46,16 +46,13 @@ public partial class TrashView : UserControl
 
     private async void OnEmpty(object sender, RoutedEventArgs e)
     {
-        var button = (Button)sender;
         var window = Window.GetWindow(this);
         if (!Dialog.Confirm(window, "Vaciar papelera", EmptyQuestion(Model.TrashCount), "Borrar para siempre"))
         {
             return;
         }
 
-        button.SetCurrentValue(IsEnabledProperty, false);
         var message = await Model.EmptyTrashAsync();
-        button.SetCurrentValue(IsEnabledProperty, Model.CanEmptyTrash);
         if (message.Length > 0)
         {
             Dialog.Inform(window, "Vaciar papelera", message);
@@ -63,9 +60,7 @@ public partial class TrashView : UserControl
     }
 
     internal static string EmptyQuestion(int files) =>
-        $"Se borrará para siempre lo que aparece en esta Papelera ({files} {(files == 1 ? "archivo" : "archivos")}), "
-        + "en OneDrive y en la Papelera de Windows de este equipo. No se podrá recuperar.\n\n"
-        + "No se toca nada más de las papeleras de Windows ni de OneDrive.";
+        $"Se borrarán para siempre los {files} archivos de la papelera. No se podrán recuperar.";
 
     private async void OnRestore(object sender, RoutedEventArgs e)
     {
@@ -104,12 +99,12 @@ public partial class TrashView : UserControl
 
         if (preview.NewName is not null)
         {
-            message += $"\n\nYa hay algo llamado «{preview.Name}» en esa ubicación. No se reemplaza: lo restaurado se llamará «{preview.NewName}».";
+            message += $"\n\nYa hay un «{preview.Name}» en esa ubicación, así que el restaurado se llamará «{preview.NewName}».";
         }
 
         if (!preview.Synced)
         {
-            message += "\n\nEsa carpeta ya no se sincroniza en este equipo: volverá a OneDrive, pero no se descargará aquí.";
+            message += "\n\nEsa carpeta ya no se sincroniza en este equipo, así que no se descargará aquí.";
         }
 
         return (preview.IsFolder ? "Restaurar carpeta" : "Restaurar archivo", message);

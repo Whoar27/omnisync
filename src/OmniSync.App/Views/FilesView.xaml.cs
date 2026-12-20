@@ -47,14 +47,14 @@ public partial class FilesView : UserControl
         var confirmed = Dialog.Confirm(
             Window.GetWindow(this),
             "Enviar a la Papelera",
-            what + " a la Papelera de reciclaje de este equipo. Al sincronizar, la copia de OneDrive irá a la papelera de OneDrive.",
+            what + " a la Papelera. Podrás restaurarlo desde la sección Papelera.",
             "Enviar");
         if (confirmed && !Browser.Delete(entry))
         {
             Dialog.Inform(
                 Window.GetWindow(this),
                 "No se ha borrado",
-                "No se pudo enviar a la Papelera: puede estar en uso, o la papelera está desactivada o no tiene sitio.");
+                "No se pudo borrar. Puede estar en uso por otro programa.");
         }
     }
 

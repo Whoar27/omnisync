@@ -70,3 +70,5 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     nombre pedido y renombra al archivo actual a "nombre(1)"; "borrar para siempre" no hace nada con lo que
     está en su papelera. Por eso restaurar vuelve a poner el nombre del archivo actual, y vaciar saca cada
     elemento de la papelera y lo borra ya fuera, tras comprobar que no está en uso.
+29. **Las pantallas hablan de lo que la persona hace, no de cómo funciona por dentro**: sin "OneDrive", "papelera
+    de Windows" ni explicaciones de qué se toca o no. Vaciar y restaurar muestran qué están haciendo.

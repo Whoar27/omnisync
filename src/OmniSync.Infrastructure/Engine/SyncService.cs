@@ -83,7 +83,32 @@ public sealed class SyncService(
 
     private readonly List<ActivityEntry> _deletions = [.. store.GetDeletions(int.MaxValue)];
 
+    private string? _work;
+    private (int Done, int Total) _workProgress;
+
     public event EventHandler? Changed;
+
+    /// <summary>Lo que se está haciendo en la Papelera ahora mismo, o null.</summary>
+    public (string? Text, int Done, int Total) TrashWork
+    {
+        get
+        {
+            lock (_statusLock)
+            {
+                return (_work, _workProgress.Done, _workProgress.Total);
+            }
+        }
+    }
+
+    private void SetWork(string? text, int done = 0, int total = 0)
+    {
+        lock (_statusLock)
+        {
+            (_work, _workProgress) = (text, (done, total));
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     public AppConfig Config { get; private set; } = configStore.Load();
 
@@ -202,14 +227,17 @@ public sealed class SyncService(
     {
         ArgumentNullException.ThrowIfNull(entry);
 
+        SetWork("Esperando…");
         await _restoring.WaitAsync(cancellationToken);
         var copies = new Dictionary<long, string>();
         try
         {
+            SetWork("Restaurando…");
             return await RestoreNowAsync(entry, copies, cancellationToken);
         }
         finally
         {
+            SetWork(null);
             // Solo quedan copias hechas aquí que no llegaron a usarse; el original sigue en la Papelera.
             foreach (var copy in copies.Values)
             {
@@ -228,16 +256,24 @@ public sealed class SyncService(
     /// </summary>
     public async Task<EmptyResult> EmptyTrashAsync(CancellationToken cancellationToken)
     {
-        await _restoring.WaitAsync(cancellationToken);
+        SetWork("Esperando a que termine la sincronización…");
         try
         {
-            EmptyResult? result = null;
-            await LockedAsync(async () => result = await EmptyNowAsync(cancellationToken), cancellationToken);
-            return result!;
+            await _restoring.WaitAsync(cancellationToken);
+            try
+            {
+                EmptyResult? result = null;
+                await LockedAsync(async () => result = await EmptyNowAsync(cancellationToken), cancellationToken);
+                return result!;
+            }
+            finally
+            {
+                _restoring.Release();
+            }
         }
         finally
         {
-            _restoring.Release();
+            SetWork(null);
         }
     }
 
@@ -253,6 +289,7 @@ public sealed class SyncService(
         // Antes de sacar nada de la papelera se anota qué está en uso: sacar una carpeta devuelve
         // también lo que tenía dentro, y eso sí debe borrarse.
         var inUse = new Dictionary<long, bool>();
+        SetWork("Vaciando la papelera…", 0, all.Count);
         foreach (var item in all)
         {
             inUse[item.Id] = IsBack(item) || CloudId(item) is not { } id
@@ -325,7 +362,7 @@ public sealed class SyncService(
                     {
                         // Quedó algo vivo dentro que no es de la Papelera: no se toca, vuelve a la papelera.
                         await cloud.RecycleAsync(id!, null, cancellationToken);
-                        Fail(item.Path, "Tiene dentro algo que no está en la Papelera.");
+                        Fail(item.Path, "Tiene dentro archivos que no están en la papelera.");
                         await GiveBackName(occupant, parent, leaf);
                         return false;
                     }
@@ -357,6 +394,7 @@ public sealed class SyncService(
             }
 
             gone.Add(item);
+            SetWork("Vaciando la papelera…", gone.Count, all.Count);
             return insideDone;
         }
 
@@ -435,7 +473,7 @@ public sealed class SyncService(
     {
         if (entry.RemoteId is null)
         {
-            throw new CloudException("Ese borrado es anterior a esta versión: no se puede restaurar desde aquí.");
+            throw new CloudException("Este borrado es antiguo y no se puede restaurar desde aquí.");
         }
 
         var (ancestors, inside) = Related(entry);
@@ -588,7 +626,7 @@ public sealed class SyncService(
 
         async Task<string?> RestoreOneAsync(ActivityEntry item, string? wanted, CancellationToken token)
         {
-            var id = CloudId(item) ?? throw new CloudException("Ese borrado no se puede restaurar desde aquí.");
+            var id = CloudId(item) ?? throw new CloudException("Este borrado es antiguo y no se puede restaurar desde aquí.");
             var original = item.Path.TrimEnd('/').Split('/')[^1];
             var isFolder = item.Path.EndsWith('/');
             var parent = ParentRemoteId(item, trashParents, all);

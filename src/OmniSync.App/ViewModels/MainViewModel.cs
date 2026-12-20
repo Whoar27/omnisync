@@ -398,30 +398,54 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public int TrashCount => _shownTrash.Count(d => !d.Path.EndsWith('/'));
 
-    public bool CanEmptyTrash => _shownTrash.Count > 0;
+    public bool CanEmptyTrash => _shownTrash.Count > 0 && TrashIdle;
+
+    private string _trashLocal = "";
+
+    /// <summary>Lo que se está haciendo con la Papelera; vacío si nada.</summary>
+    public string TrashWork { get; private set; } = "";
+
+    public double TrashPercent { get; private set; }
+
+    public Visibility TrashWorkVisibility => TrashWork.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    public bool TrashIdle => TrashWork.Length == 0;
+
+    private void ShowTrashWork()
+    {
+        var (text, done, total) = service?.TrashWork ?? (null, 0, 0);
+        TrashWork = text ?? _trashLocal;
+        TrashPercent = total == 0 ? 0 : 100.0 * done / total;
+        Raise(nameof(TrashWork));
+        Raise(nameof(TrashPercent));
+        Raise(nameof(TrashWorkVisibility));
+        Raise(nameof(TrashIdle));
+        Raise(nameof(CanEmptyTrash));
+    }
 
     public async Task<string> EmptyTrashAsync()
     {
+        // Lo que está subiéndose se interrumpe y continúa después: así se empieza enseguida.
+        _trashLocal = "Vaciando la papelera…";
+        ShowTrashWork();
+        CancelSync();
         try
         {
             var result = await service!.EmptyTrashAsync(CancellationToken.None);
             _ = LoadStorageAsync();
-            var message = "";
-            if (result.Failed > 0)
-            {
-                message = $"No se pudieron borrar {result.Failed} elementos; siguen en la Papelera. {result.FirstFailure}";
-            }
-
-            if (result.KeptLocal > 0)
-            {
-                message += $" En la Papelera de Windows quedan {result.KeptLocal} copias que no se pudo comprobar que fueran las mismas.";
-            }
-
-            return message.Trim();
+            return result.Failed > 0
+                ? $"No se pudieron borrar {result.Failed} elementos; siguen en la papelera. {result.FirstFailure}".Trim()
+                : "";
         }
         catch (Exception error) when (error is OperationCanceledException or MsalException)
         {
             return error.Message;
+        }
+        finally
+        {
+            _trashLocal = "";
+            ShowTrashWork();
+            _ = SyncAsync();
         }
     }
 
@@ -430,6 +454,8 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     /// <summary>Qué pasó, para contárselo a la persona.</summary>
     public async Task<(bool Done, string Message)> RestoreAsync(ActivityEntry entry)
     {
+        _trashLocal = "Restaurando…";
+        ShowTrashWork();
         try
         {
             var result = await service!.RestoreAsync(entry, CancellationToken.None);
@@ -442,6 +468,11 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         catch (Exception error) when (error is CloudException or OperationCanceledException or MsalException)
         {
             return (false, error.Message);
+        }
+        finally
+        {
+            _trashLocal = "";
+            ShowTrashWork();
         }
     }
 
@@ -569,6 +600,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             Show(service.Status);
             ShowActivity(service.Activity);
             ShowTrash(service.Deletions);
+            ShowTrashWork();
         }
     }
 

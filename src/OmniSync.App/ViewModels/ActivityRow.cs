@@ -50,15 +50,15 @@ public sealed class ActivityRow(ActivityEntry entry, string? root = null)
 
     public string What => entry.Type switch
     {
-        OperationType.Upload => "Subido a OneDrive",
+        OperationType.Upload => "Guardado en la nube",
         OperationType.Download => "Descargado a este equipo",
-        OperationType.KeepBoth => "Cambió en los dos lados: se guardaron ambos",
-        OperationType.RecycleLocal => "A la Papelera de Windows (se borró en OneDrive)",
-        OperationType.RecycleRemote => "A la papelera de OneDrive (se borró aquí)",
+        OperationType.KeepBoth => "Cambió en dos sitios: se guardaron las dos versiones",
+        OperationType.RecycleLocal => "Se borró en otro equipo",
+        OperationType.RecycleRemote => "Lo borraste en este equipo",
         OperationType.MoveLocal => "Movido o renombrado en este equipo",
-        OperationType.MoveRemote => "Movido o renombrado en OneDrive",
-        OperationType.CreateLocalFolder => "Carpeta creada en este equipo",
-        OperationType.CreateRemoteFolder => "Carpeta creada en OneDrive",
+        OperationType.MoveRemote => "Movido o renombrado en otro equipo",
+        OperationType.CreateLocalFolder => "Carpeta nueva desde otro equipo",
+        OperationType.CreateRemoteFolder => "Carpeta nueva creada aquí",
         _ => "",
     };
 

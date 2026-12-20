@@ -243,7 +243,7 @@ public partial class App : Application, IDisposable
         if (!Dialog.Confirm(
             MainWindow,
             "¿Salir de OmniSync?",
-            "Mientras esté cerrado no se sincroniza nada: lo que cambies no tendrá copia en OneDrive y podrías perderlo si le pasa algo a este equipo." + sending,
+            "Mientras esté cerrado no se sincroniza nada: lo que cambies no tendrá copia de seguridad y podrías perderlo si le pasa algo a este equipo." + sending,
             "Salir"))
         {
             return;

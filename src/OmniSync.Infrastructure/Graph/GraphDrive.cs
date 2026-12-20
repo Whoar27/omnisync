@@ -280,9 +280,9 @@ public sealed class GraphDrive(
 
             throw new CloudException(response.StatusCode switch
             {
-                HttpStatusCode.NotFound => "Ya no está en la papelera de OneDrive.",
-                HttpStatusCode.InsufficientStorage => "El almacenamiento de OneDrive está lleno.",
-                _ => $"OneDrive no pudo restaurarlo ({(int)response.StatusCode} {code}).",
+                HttpStatusCode.NotFound => "Ya no se puede recuperar.",
+                HttpStatusCode.InsufficientStorage => "No hay espacio en la cuenta.",
+                _ => $"No se pudo restaurar ({(int)response.StatusCode} {code}).",
             })
             {
                 Missing = response.StatusCode == HttpStatusCode.NotFound,
@@ -371,7 +371,7 @@ public sealed class GraphDrive(
 
     private static CloudException Rejected(HttpResponseMessage response) =>
         new(response.StatusCode == HttpStatusCode.InsufficientStorage
-            ? "El almacenamiento de OneDrive está lleno."
+            ? "No hay espacio en la cuenta."
             : $"OneDrive rechazó la operación ({(int)response.StatusCode}).");
 
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response, CancellationToken cancellationToken)

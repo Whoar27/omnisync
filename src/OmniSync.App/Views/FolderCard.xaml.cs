@@ -21,7 +21,7 @@ public partial class FolderCard : UserControl
         if (Dialog.Confirm(
             Window.GetWindow(this),
             "Quitar carpeta",
-            "La carpeta dejará de sincronizarse. No se borra ningún archivo, ni en este equipo ni en OneDrive.",
+            "La carpeta dejará de sincronizarse. No se borra ningún archivo.",
             "Quitar"))
         {
             await Model.RemoveAsync(Id);

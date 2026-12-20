@@ -19,7 +19,7 @@ public sealed class TransferRow(Transfer transfer)
 
     public string What => transfer.Type switch
     {
-        OperationType.Upload => "Subiendo a OneDrive",
+        OperationType.Upload => "Guardando en la nube",
         OperationType.Download => "Descargando a este equipo",
         _ => "Cambió en los dos lados: descargando la otra versión",
     } + (transfer.Percent is null ? "…" : $" · {transfer.Percent} %");

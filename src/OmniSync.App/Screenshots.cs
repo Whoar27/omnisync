@@ -40,6 +40,8 @@ internal static class Screenshots
         [
             new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.Upload, "informes/presupuesto 2026.xlsx"),
             new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.Download, "notas.txt"),
+            new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.CreateRemoteFolder, "informes/2026/"),
+            new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.Upload, "contrato.pdf"),
             new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg"),
         ]);
 

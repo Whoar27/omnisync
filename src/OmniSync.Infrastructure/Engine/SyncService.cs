@@ -228,7 +228,9 @@ public sealed class SyncService(
             }
 
             done.Add(operation.Type);
-            var entry = new ActivityEntry(DateTimeOffset.Now, folder.Name, operation.Type, path);
+            var kind = operation.Local?.Kind ?? operation.Remote?.Kind ?? operation.Base?.Kind;
+            var entry = new ActivityEntry(
+                DateTimeOffset.Now, folder.Name, operation.Type, kind == ItemKind.Folder ? path + "/" : path);
             store.AddActivity(entry);
             lock (_statusLock)
             {

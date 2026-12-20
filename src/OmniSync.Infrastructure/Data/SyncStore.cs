@@ -9,6 +9,7 @@ namespace OmniSync.Infrastructure.Data;
 public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKind Kind, FileContent? Content = null, string? ETag = null);
 
 /// <summary>Algo que se hizo con un archivo o carpeta, para contárselo a la persona.</summary>
+/// <param name="Path">Termina en «/» si es una carpeta.</param>
 public sealed record ActivityEntry(DateTimeOffset At, string Folder, OperationType Type, string Path);
 
 public sealed record PendingOperation(long Id, OperationType Type, string Path, string? NewPath);

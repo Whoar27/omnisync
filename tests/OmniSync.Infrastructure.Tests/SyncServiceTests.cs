@@ -125,6 +125,17 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
     }
 
     [Fact]
+    public async Task Folders_are_marked_as_such_in_the_activity()
+    {
+        await AddAsync("Documentos", 0);
+        _temp.Write("Documentos/sub/a.txt", "a");
+
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal(["sub/", "sub/a.txt"], _service.Activity.Select(a => a.Path).Order());
+    }
+
+    [Fact]
     public async Task Overlapping_folders_are_rejected()
     {
         await AddAsync("Documentos", 0);

@@ -92,11 +92,15 @@
     </Style>
 
     <DataTemplate x:Key="ActivityTemplate">
-        <StackPanel Margin="0,0,8,10">
-            <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Name}"
-                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-            <TextBlock Style="{StaticResource Muted}" Text="{Binding What}" />
-            <TextBlock Style="{StaticResource Muted}" FontSize="11" Text="{Binding Where}" />
-        </StackPanel>
+        <DockPanel Margin="0,0,8,12">
+            <Image DockPanel.Dock="Left" Source="{Binding Image}" Width="32" Height="32"
+                   Margin="0,2,12,0" VerticalAlignment="Top" />
+            <StackPanel>
+                <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Name}"
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock Style="{StaticResource Muted}" Text="{Binding What}" />
+                <TextBlock Style="{StaticResource Muted}" FontSize="11" Text="{Binding Where}" />
+            </StackPanel>
+        </DockPanel>
     </DataTemplate>
 </ResourceDictionary>

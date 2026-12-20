@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Media;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Data;
 
@@ -7,7 +8,9 @@ namespace OmniSync.App.ViewModels;
 /// <summary>Una línea de la actividad reciente.</summary>
 public sealed class ActivityRow(ActivityEntry entry)
 {
-    public string Name => entry.Path[(entry.Path.LastIndexOf('/') + 1)..];
+    public string Name => entry.Path.TrimEnd('/').Split('/')[^1];
+
+    public ImageSource? Image => FileIcons.For(Name, entry.Path.EndsWith('/'));
 
     public string What => entry.Type switch
     {

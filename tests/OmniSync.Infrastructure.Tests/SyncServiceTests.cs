@@ -130,13 +130,14 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
     [Fact]
     public async Task The_file_in_transit_is_published_only_while_it_travels()
     {
-        await AddAsync("Documentos", 1);
+        await AddAsync("Documentos", 2);
         var seen = new List<Transfer?>();
         _service.Changed += (_, _) => seen.Add(_service.CurrentTransfer);
 
         await _service.SyncAllAsync(default);
 
         Assert.Contains(seen, t => t is { Type: OperationType.Upload, Percent: null });
+        Assert.Equal(["1/2", "2/2"], seen.OfType<Transfer>().Select(t => $"{t.Number}/{t.Count}").Distinct());
         Assert.Null(_service.CurrentTransfer);
     }
 

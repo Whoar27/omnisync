@@ -47,7 +47,7 @@ internal static class Screenshots
             new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg"),
         ]);
 
-        model.ShowTransfer(new Transfer("Documentos", OperationType.Upload, "videos/archivo-prueba.bin", 42));
+        model.ShowTransfer(new Transfer("Documentos", OperationType.Upload, "videos/archivo-prueba.bin", 42, 3, 12));
 
         var flyout = new TrayFlyout(model, () => { }) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
         flyout.Show();

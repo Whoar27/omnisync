@@ -143,6 +143,11 @@ public sealed class GraphDrive(
         {
             var url = transfer?.ResumeUrl;
             var offset = url is null ? null : await ReceivedAsync(url, cancellationToken);
+            if (offset > 0)
+            {
+                transfer?.Sent?.Invoke(offset.Value);
+            }
+
             if (url is null || offset is null)
             {
                 var body = new JsonObject { ["item"] = new JsonObject { [Conflict] = behavior } };

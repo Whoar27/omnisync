@@ -37,6 +37,7 @@ Ninguna.
 - [x] Modo oscuro y automático según Windows, elegible en Configuración.
 - [x] Una descarga interrumpida continúa donde iba y se comprueba el archivo entero.
 - [x] El archivo que se transfiere sale en la lista, con su barra de avance.
+- [x] Contador «N de Y» en la transferencia en curso; al reanudar muestra enseguida por dónde va.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

@@ -24,5 +24,7 @@ public sealed class TransferRow(Transfer transfer)
         _ => "Cambió en los dos lados: descargando la otra versión",
     } + (transfer.Percent is null ? "…" : $" · {transfer.Percent} %");
 
-    public string Where => transfer.Folder;
+    public string Where => transfer.Count > 1
+        ? $"{transfer.Folder} · {transfer.Number} de {transfer.Count}"
+        : transfer.Folder;
 }

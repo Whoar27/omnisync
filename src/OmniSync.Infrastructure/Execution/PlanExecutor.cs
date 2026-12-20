@@ -286,6 +286,11 @@ public sealed class PlanExecutor(
             if (stream.Position < expected.Size || expected.Size == 0)
             {
                 var report = Percent(op, expected.Size);
+                if (stream.Position > 0)
+                {
+                    report?.Invoke(stream.Position);
+                }
+
                 await cloud.DownloadAsync(
                     op.Remote.RemoteId, report is null ? stream : new ProgressStream(stream, report), token);
             }

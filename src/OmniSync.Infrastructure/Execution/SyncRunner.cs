@@ -15,7 +15,8 @@ public sealed class SyncRunner(
     SyncPairContext pair,
     string deviceName,
     Action<SyncOperation, bool>? progress = null,
-    Action<SyncOperation, int>? percent = null)
+    Action<SyncOperation, int>? percent = null,
+    Action<SyncPlan>? planned = null)
 {
     private const int MaxRounds = 30;
 
@@ -39,6 +40,7 @@ public sealed class SyncRunner(
                 return new CycleResult(plan, done, []);
             }
 
+            planned?.Invoke(plan);
             var result = await _executor.ExecuteAsync(plan, cancellationToken);
             done += result.Done;
 

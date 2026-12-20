@@ -25,7 +25,9 @@ public sealed record FolderStatus(
     string? LastChange = null);
 
 /// <summary>El archivo que viaja ahora. Percent es null si es demasiado pequeño para medirlo.</summary>
-public sealed record Transfer(string Folder, OperationType Type, string Path, int? Percent);
+/// <param name="Number">Cuál es, contando desde 1, de las <paramref name="Count"/> de esta carpeta.</param>
+public sealed record Transfer(
+    string Folder, OperationType Type, string Path, int? Percent, int Number = 1, int Count = 1);
 
 /// <summary>Cómo estaba un archivo cuando quedó igual en los dos lados.</summary>
 public sealed record SyncedFile(long Size, long ModifiedTicks);
@@ -295,6 +297,11 @@ public sealed class SyncService(
         Report(syncing);
         var done = new List<OperationType>();
 
+        // Se cuentan las empezadas, salgan bien o no; cada ronda dice cuántas quedan.
+        var (started, count) = (0, 0);
+
+        void Planned(SyncPlan plan) => count = started + plan.Operations.Count(o => IsTransfer(o.Type));
+
         void Progress(SyncOperation operation, bool completed)
         {
             if (Verb(operation.Type) is not { } verb)
@@ -305,12 +312,17 @@ public sealed class SyncService(
             var path = operation.NewPath is { } renamed && operation.Type is OperationType.MoveLocal or OperationType.MoveRemote
                 ? renamed
                 : operation.Path;
-            if (operation.Type is OperationType.Upload or OperationType.Download or OperationType.KeepBoth)
+            if (IsTransfer(operation.Type))
             {
+                if (!completed)
+                {
+                    started++;
+                }
+
                 var size = operation.Type == OperationType.Upload ? operation.Local?.Content?.Size : operation.Remote?.Content?.Size;
                 SetTransfer(completed
                     ? null
-                    : new Transfer(folder.Name, operation.Type, path, size >= PlanExecutor.PercentFrom ? 0 : null));
+                    : new Transfer(folder.Name, operation.Type, path, size >= PlanExecutor.PercentFrom ? 0 : null, started, count));
             }
 
             if (!completed)
@@ -338,7 +350,7 @@ public sealed class SyncService(
         {
             if (Verb(operation.Type) is { } verb)
             {
-                SetTransfer(new Transfer(folder.Name, operation.Type, operation.Path, value));
+                SetTransfer(new Transfer(folder.Name, operation.Type, operation.Path, value, started, count));
                 Report(syncing with { Detail = $"{verb} {operation.Path} · {value} %" });
             }
         }
@@ -347,7 +359,7 @@ public sealed class SyncService(
         {
             var runner = new SyncRunner(
                 store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId), deviceName,
-                Progress, Percent);
+                Progress, Percent, Planned);
             _approved.Remove(folder.Id, out var approved);
 
             // El escaneo y la base son síncronos: fuera del hilo de la interfaz.
@@ -381,6 +393,9 @@ public sealed class SyncService(
             Report(new FolderStatus(folder, FolderState.Problem, error.Message, previous.LastSync));
         }
     }
+
+    private static bool IsTransfer(OperationType type) =>
+        type is OperationType.Upload or OperationType.Download or OperationType.KeepBoth;
 
     private static string? Verb(OperationType type) => type switch
     {

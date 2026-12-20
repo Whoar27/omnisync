@@ -11,7 +11,7 @@ public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKin
 /// <summary>Algo que se hizo con un archivo o carpeta, para contárselo a la persona.</summary>
 /// <param name="Path">Termina en «/» si es una carpeta.</param>
 public sealed record ActivityEntry(
-    DateTimeOffset At, string Folder, OperationType Type, string Path, string? RemoteId = null, long Id = 0);
+    DateTimeOffset At, string Folder, OperationType Type, string Path, string? RemoteId = null, long Id = 0, FileContent? Content = null);
 
 public sealed record UploadSession(string Path, FileContent Content, string Url);
 
@@ -23,7 +23,7 @@ public sealed record PendingOperation(long Id, OperationType Type, string Path, 
 /// </summary>
 public sealed class SyncStore : IDisposable
 {
-    private const int SchemaVersion = 4;
+    private const int SchemaVersion = 5;
 
     // Microsoft descarta las sesiones de subida a los pocos días.
     private static readonly TimeSpan UploadKept = TimeSpan.FromDays(7);
@@ -148,6 +148,18 @@ public sealed class SyncStore : IDisposable
                 Run(connection, """
                     ALTER TABLE activity ADD COLUMN remote_id TEXT;
                     PRAGMA user_version = 4;
+                    """);
+                transaction.Commit();
+            }
+
+            if (version < 5)
+            {
+                // Con el tamaño y la huella se reconoce la copia que quedó en la papelera del equipo.
+                using var transaction = connection.BeginTransaction();
+                Run(connection, """
+                    ALTER TABLE activity ADD COLUMN size INTEGER;
+                    ALTER TABLE activity ADD COLUMN hash TEXT;
+                    PRAGMA user_version = 5;
                     """);
                 transaction.Commit();
             }
@@ -297,9 +309,9 @@ public sealed class SyncStore : IDisposable
         InTransaction(() =>
         {
             Execute(
-                "INSERT INTO activity (at, folder, type, path, remote_id) VALUES ($a, $f, $t, $p, $r)",
+                "INSERT INTO activity (at, folder, type, path, remote_id, size, hash) VALUES ($a, $f, $t, $p, $r, $s, $h)",
                 ("$a", entry.At.ToUnixTimeMilliseconds()), ("$f", entry.Folder), ("$t", (int)entry.Type), ("$p", entry.Path),
-                ("$r", entry.RemoteId));
+                ("$r", entry.RemoteId), ("$s", entry.Content?.Size), ("$h", entry.Content?.Hash));
             id = Query("SELECT last_insert_rowid()", r => r.GetInt64(0)).Single();
             // Lo borrado es la Papelera: se conserva mientras OneDrive lo guarda, unos 30 días.
             Execute(
@@ -324,10 +336,11 @@ public sealed class SyncStore : IDisposable
     public void RemoveActivity(long id) => Execute("DELETE FROM activity WHERE id = $i", ("$i", id));
 
     private List<ActivityEntry> ReadActivity(string filter, int limit) => Query(
-        $"SELECT at, folder, type, path, remote_id, id FROM activity {filter} ORDER BY id DESC LIMIT $l",
+        $"SELECT at, folder, type, path, remote_id, id, size, hash FROM activity {filter} ORDER BY id DESC LIMIT $l",
         r => new ActivityEntry(
             DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(0)).ToLocalTime(),
-            r.GetString(1), (OperationType)r.GetInt32(2), r.GetString(3), Text(r, 4), r.GetInt64(5)),
+            r.GetString(1), (OperationType)r.GetInt32(2), r.GetString(3), Text(r, 4), r.GetInt64(5),
+            Text(r, 7) is { } hash ? new FileContent(r.GetInt64(6), hash) : null),
         ("$l", limit));
 
     // ---- Nube ----

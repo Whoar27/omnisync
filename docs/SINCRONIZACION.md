@@ -83,3 +83,5 @@ no debe causar daño.
 | Dos instancias de la app | Solo se permite una |
 | Errores repetidos | Espera creciente y estado visible; nunca descartar el trabajo pendiente |
 | Restaurar algo cuyo nombre ya está ocupado | Vuelve con otro nombre; no se reemplaza nada |
+| Restaurar y la copia sigue en la Papelera de Windows | Se copia de ahí si es idéntica; no se descarga |
+| Restaurar varios y alguno falla | El que falla sigue en la Papelera, dentro de su carpeta |

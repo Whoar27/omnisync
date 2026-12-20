@@ -253,20 +253,50 @@ public sealed class GraphDrive(
 
     public async Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(
-            () => Request(HttpMethod.Post, $"{Api}/items/{Escape(id)}/restore",
-                Json(newName is null ? new JsonObject() : new JsonObject { ["name"] = newName })), cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        for (var attempt = 1; ; attempt++)
         {
+            using var response = await SendAsync(
+                () => Request(HttpMethod.Post, $"{Api}/items/{Escape(id)}/restore",
+                    Json(newName is null ? new JsonObject() : new JsonObject { ["name"] = newName })), cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var code = ErrorCode(await response.Content.ReadAsStringAsync(cancellationToken));
+            var taken = code == "nameAlreadyExists";
+
+            // Varias restauraciones seguidas en la misma carpeta pueden chocar: se reintenta.
+            if (!taken && attempt < 4
+                && response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Locked or HttpStatusCode.InternalServerError)
+            {
+                await Task.Delay(Backoff(attempt), cancellationToken);
+                continue;
+            }
+
             throw new CloudException(response.StatusCode switch
             {
                 HttpStatusCode.NotFound => "Ya no está en la papelera de OneDrive.",
-                HttpStatusCode.Conflict => "Ya hay algo con ese nombre en OneDrive.",
-                _ => $"OneDrive no pudo restaurarlo ({(int)response.StatusCode}).",
+                HttpStatusCode.InsufficientStorage => "El almacenamiento de OneDrive está lleno.",
+                _ when taken => "Ya hay algo con ese nombre en OneDrive.",
+                _ => $"OneDrive no pudo restaurarlo ({(int)response.StatusCode} {code}).",
             })
             {
-                NameTaken = response.StatusCode == HttpStatusCode.Conflict,
+                NameTaken = taken,
             };
+        }
+    }
+
+    private static string ErrorCode(string body)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            return json.RootElement.GetProperty("error").GetProperty("code").GetString() ?? "";
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return "";
         }
     }
 

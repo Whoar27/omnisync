@@ -4,6 +4,7 @@ using OmniSync.Core.Sync;
 using OmniSync.Core.Trash;
 using OmniSync.Infrastructure.Data;
 using OmniSync.Infrastructure.Execution;
+using OmniSync.Infrastructure.Local;
 
 namespace OmniSync.Infrastructure.Engine;
 
@@ -43,7 +44,7 @@ public sealed record RestorePreview(
 
 /// <param name="Failed">Cosas de dentro que no se pudieron restaurar.</param>
 /// <param name="NewName">El nombre que recibió, si no pudo conservar el suyo.</param>
-public sealed record RestoreResult(int Failed, string? NewName);
+public sealed record RestoreResult(int Failed, string? NewName, string? FirstFailure = null);
 
 /// <summary>Carpetas protegidas en este equipo.</summary>
 public sealed record FolderLimits(IReadOnlyList<string> System, IReadOnlyList<string> Containers);
@@ -59,11 +60,13 @@ public sealed class SyncService(
     ICloudFolders folders,
     IRecycleBin recycleBin,
     FolderLimits limits,
-    string deviceName) : IDisposable
+    string deviceName,
+    IRecycledFiles? recycled = null) : IDisposable
 {
     private const int ActivityShown = 100;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _restoring = new(1, 1); // Una restauración cada vez.
     private readonly Dictionary<string, FolderStatus> _status = [];
     private readonly Dictionary<string, IReadOnlyList<string>> _heldIds = [];
     private readonly Dictionary<string, HashSet<string>> _approved = [];
@@ -185,28 +188,68 @@ public sealed class SyncService(
     }
 
     /// <summary>
-    /// Saca de la papelera de OneDrive lo borrado, en su ubicación original; la siguiente sincronización
-    /// lo descarga. De una carpeta se restaura todo; de algo que iba dentro, además las carpetas que lo
-    /// contenían. Nunca reemplaza: si el nombre está ocupado, lo restaurado recibe otro.
+    /// Devuelve lo borrado a su ubicación original. En OneDrive sale de su papelera. En el equipo, si la
+    /// copia sigue en la Papelera de Windows y es idéntica, se copia de ahí en vez de descargarla. Si
+    /// OneDrive ya no lo tiene pero el equipo sí, se recupera del equipo y se vuelve a subir.
+    /// De una carpeta se restaura todo; de algo que iba dentro, además las carpetas que lo contenían.
+    /// Nunca reemplaza: si el nombre está ocupado, lo restaurado recibe otro.
     /// </summary>
     public async Task<RestoreResult> RestoreAsync(ActivityEntry entry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
+        await _restoring.WaitAsync(cancellationToken);
+        var copies = new Dictionary<long, string>();
+        try
+        {
+            return await RestoreNowAsync(entry, copies, cancellationToken);
+        }
+        finally
+        {
+            // Solo quedan copias hechas aquí que no llegaron a usarse; el original sigue en la Papelera.
+            foreach (var copy in copies.Values)
+            {
+                TryDelete(copy);
+            }
+
+            _restoring.Release();
+        }
+    }
+
+    private async Task<RestoreResult> RestoreNowAsync(
+        ActivityEntry entry, Dictionary<long, string> copies, CancellationToken cancellationToken)
+    {
         if (entry.RemoteId is null)
         {
             throw new CloudException("Ese borrado es anterior a esta versión: no se puede restaurar desde aquí.");
         }
 
         var (ancestors, inside) = Related(entry);
+        var folder = Config.Folders.FirstOrDefault(f => f.Name == entry.Folder);
+
+        // Las copias se preparan antes: así, al salir de la papelera de OneDrive, se colocan al momento
+        // y la sincronización no llega a descargarlas.
+        if (folder is not null && recycled is not null)
+        {
+            foreach (var item in inside.Prepend(entry).Where(i => i.Content is not null))
+            {
+                if (await Task.Run(() => CopyFromRecycleBin(folder, item), cancellationToken) is { } copy)
+                {
+                    copies[item.Id] = copy;
+                }
+            }
+        }
+
         var restored = new List<ActivityEntry>();
         var back = new List<ActivityEntry>(); // Carpetas que ya vuelven a existir.
+        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // Carpetas con otro nombre.
+        var failures = new List<string>();
 
         foreach (var parent in ancestors.Where(a => a.RemoteId is { Length: > 0 }))
         {
             try
             {
-                await RestoreOneAsync(parent, null, cancellationToken);
+                Rename(parent, await RestoreOneAsync(parent, null, cancellationToken));
                 back.Add(parent);
             }
             catch (CloudException)
@@ -221,6 +264,13 @@ public sealed class SyncService(
             try
             {
                 name = await RestoreOneAsync(entry, NameIfOccupied(entry), cancellationToken);
+                Rename(entry, name);
+                Place(entry, name);
+            }
+            catch (CloudException error) when (!error.NameTaken && copies.ContainsKey(entry.Id))
+            {
+                name = NameIfOccupied(entry);
+                Place(entry, name);
             }
             catch (CloudException error) when (!error.NameTaken && inside.Count > 0)
             {
@@ -228,27 +278,146 @@ public sealed class SyncService(
             }
         }
 
-        restored.Add(entry);
-        var failed = 0;
         foreach (var child in inside)
         {
             if (child.RemoteId is not { Length: > 0 })
             {
-                restored.Add(child);
-                continue;
+                continue; // Una carpeta que ya volvió.
             }
 
             try
             {
-                await RestoreOneAsync(child, null, cancellationToken);
+                var childName = await RestoreOneAsync(child, null, cancellationToken);
+                Rename(child, childName);
+                Place(child, childName);
                 restored.Add(child);
             }
-            catch (CloudException)
+            catch (CloudException error)
             {
-                failed++;
+                if (Place(child, null))
+                {
+                    restored.Add(child); // Vuelve desde el equipo y se subirá.
+                }
+                else
+                {
+                    failures.Add($"{child.Path}: {error.Message}");
+                }
             }
         }
 
+        // Si algo de dentro falló, la carpeta sigue en la Papelera con lo que falta.
+        if (failures.Count == 0)
+        {
+            restored.Add(entry);
+            restored.AddRange(inside.Where(i => i.RemoteId is not { Length: > 0 }));
+        }
+        else
+        {
+            back.Add(entry);
+            ancestors.Add(entry);
+        }
+
+        Settle(restored, ancestors, back);
+        return new RestoreResult(failures.Count, name, failures.Count == 0 ? null : failures[0]);
+
+        // La ruta relativa de hoy, contando las carpetas que hayan vuelto con otro nombre.
+        string Current(string path)
+        {
+            var cut = path.LastIndexOf('/');
+            var parent = cut < 0 ? "" : path[..cut];
+            var leaf = path[(cut + 1)..];
+            return renamed.TryGetValue(path, out var moved) ? moved
+                : parent.Length == 0 ? leaf
+                : Current(parent) + "/" + leaf;
+        }
+
+        void Rename(ActivityEntry item, string? newName)
+        {
+            if (newName is null || !item.Path.EndsWith('/'))
+            {
+                return;
+            }
+
+            var path = item.Path.TrimEnd('/');
+            var now = Current(path);
+            renamed[path] = now[..(now.LastIndexOf('/') + 1)] + newName;
+        }
+
+        bool Place(ActivityEntry item, string? newName)
+        {
+            if (folder is null || !copies.TryGetValue(item.Id, out var copy))
+            {
+                return false;
+            }
+
+            var relative = Current(item.Path);
+            if (newName is not null)
+            {
+                relative = relative[..(relative.LastIndexOf('/') + 1)] + newName;
+            }
+
+            var target = Path.Combine(folder.LocalPath, relative.Replace('/', Path.DirectorySeparatorChar));
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Move(copy, target, overwrite: false);
+                copies.Remove(item.Id);
+                return true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return false; // La descargará la sincronización.
+            }
+        }
+    }
+
+    /// <returns>Una copia idéntica a lo borrado, dentro de la carpeta sincronizada, o null.</returns>
+    private string? CopyFromRecycleBin(SyncFolder folder, ActivityEntry item)
+    {
+        var original = Path.Combine(folder.LocalPath, item.Path.Replace('/', Path.DirectorySeparatorChar));
+        foreach (var candidate in recycled!.Find(original))
+        {
+            var copy = Path.Combine(folder.LocalPath, Guid.NewGuid().ToString("N") + ".omnisync-part");
+            try
+            {
+                if (new FileInfo(candidate).Length != item.Content!.Value.Size)
+                {
+                    continue;
+                }
+
+                File.Copy(candidate, copy);
+                File.SetAttributes(copy, FileAttributes.Normal);
+                if (FileHasher.TryRead(copy) == item.Content)
+                {
+                    return copy;
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Disco lleno o sin permiso: se descargará.
+            }
+
+            TryDelete(copy);
+        }
+
+        return null;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // La limpieza de temporales lo retirará.
+        }
+    }
+
+    /// <summary>Quita de la Papelera lo que volvió.</summary>
+    private void Settle(List<ActivityEntry> restored, List<ActivityEntry> ancestors, List<ActivityEntry> back)
+    {
         List<ActivityEntry> marked = [];
         lock (_statusLock)
         {
@@ -264,7 +433,7 @@ public sealed class SyncService(
                     continue;
                 }
 
-                if (!parents.Values.Contains(parent.Id) && !_deletions.Any(d => parents.GetValueOrDefault(d.Id) == parent.Id))
+                if (!parents.Values.Contains(parent.Id))
                 {
                     _deletions.RemoveAt(at);
                     restored.Add(parent);
@@ -288,7 +457,6 @@ public sealed class SyncService(
             return Task.CompletedTask;
         }, CancellationToken.None);
         Changed?.Invoke(this, EventArgs.Empty);
-        return new RestoreResult(failed, name);
     }
 
     /// <summary>Las carpetas borradas que lo contenían (de fuera hacia dentro) y lo que iba dentro.</summary>
@@ -509,6 +677,7 @@ public sealed class SyncService(
     {
         store.Dispose();
         _gate.Dispose();
+        _restoring.Dispose();
     }
 
     private void RememberSynced(string folderId)
@@ -579,7 +748,8 @@ public sealed class SyncService(
             var deletion = operation.Type is OperationType.RecycleLocal or OperationType.RecycleRemote;
             var entry = new ActivityEntry(
                 DateTimeOffset.Now, folder.Name, operation.Type, kind == ItemKind.Folder ? path + "/" : path,
-                deletion ? operation.Remote?.RemoteId ?? operation.Base?.RemoteId : null);
+                deletion ? operation.Remote?.RemoteId ?? operation.Base?.RemoteId : null,
+                Content: deletion ? operation.Base?.Content : null);
             entry = entry with { Id = store.AddActivity(entry) };
             lock (_statusLock)
             {

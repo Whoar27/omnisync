@@ -2,10 +2,11 @@ using OmniSync.Infrastructure.Data;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Engine;
 using OmniSync.Infrastructure.Execution;
+using OmniSync.Infrastructure.Local;
 
 namespace OmniSync.Infrastructure.Tests;
 
-public sealed class SyncServiceTests : IDisposable, IRecycleBin
+public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
 {
     private readonly TempFolder _temp = new();
     private readonly FakeCloud _cloud = new();
@@ -26,9 +27,23 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
         return true;
     }
 
+    // Lo que habría en la Papelera de Windows: ruta original y dónde quedó el contenido.
+    private readonly Dictionary<string, string> _recycled = new(StringComparer.OrdinalIgnoreCase);
+
+    public IEnumerable<string> Find(string originalPath) =>
+        _recycled.TryGetValue(originalPath, out var copy) ? [copy] : [];
+
+    private void Recycle(string root, string path, string text)
+    {
+        var copy = _temp.Full("papelera/" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_temp.Full("papelera"));
+        File.WriteAllText(copy, text);
+        _recycled[Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar))] = copy;
+    }
+
     private SyncService Create() => new(
         new ConfigStore(_temp.Full("config.json")), SyncStore.Open(_temp.Full("estado.db")),
-        _cloud, _cloud, this, new FolderLimits([], []), "PC1");
+        _cloud, _cloud, this, new FolderLimits([], []), "PC1", this);
 
     private async Task<SyncFolder> AddAsync(string name, int files)
     {
@@ -212,6 +227,50 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
 
         Assert.Equal("nuevo", File.ReadAllText(Path.Combine(root, "a.txt")));
         Assert.Equal("viejo", File.ReadAllText(Path.Combine(root, "a (restaurado).txt")));
+    }
+
+    [Fact]
+    public async Task What_is_still_in_the_recycle_bin_is_not_downloaded_again()
+    {
+        var root = await SyncedAsync(("sub/a.txt", "uno"), ("sub/b.txt", "dos"));
+        Recycle(root, "sub/a.txt", "uno");
+        Recycle(root, "sub/b.txt", "otra cosa"); // La copia de la papelera no coincide: se descarga.
+        Directory.Delete(Path.Combine(root, "sub"), recursive: true);
+        await _service.SyncAllAsync(default);
+
+        await _service.RestoreAsync(_service.Deletions.Single(d => d.Path == "sub/"), default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal("uno", File.ReadAllText(Path.Combine(root, "sub", "a.txt")));
+        Assert.Equal("dos", File.ReadAllText(Path.Combine(root, "sub", "b.txt")));
+        Assert.Equal(
+            ["sub/b.txt"],
+            _service.Activity.Where(a => a.Type == OperationType.Download).Select(a => a.Path));
+        Assert.Empty(Directory.EnumerateFiles(root, "*.omnisync-part", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_the_cloud_cannot_restore_comes_back_from_this_computer_or_stays_in_the_trash(bool inRecycleBin)
+    {
+        var root = await SyncedAsync(("sub/a.txt", "uno"), ("sub/b.txt", "dos"));
+        if (inRecycleBin)
+        {
+            Recycle(root, "sub/b.txt", "dos");
+        }
+
+        Directory.Delete(Path.Combine(root, "sub"), recursive: true);
+        await _service.SyncAllAsync(default);
+        _cloud.Purge(_service.Deletions.Single(d => d.Path == "sub/b.txt").RemoteId!);
+
+        var result = await _service.RestoreAsync(_service.Deletions.Single(d => d.Path == "sub/"), default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal(inRecycleBin ? 0 : 1, result.Failed);
+        Assert.Equal(inRecycleBin, File.Exists(Path.Combine(root, "sub", "b.txt")));
+        Assert.Equal(inRecycleBin ? [] : ["sub/", "sub/b.txt"], _service.Deletions.Select(d => d.Path).Order());
+        Assert.Equal("uno", File.ReadAllText(Path.Combine(root, "sub", "a.txt")));
     }
 
     private async Task<string> SyncedAsync(params (string Path, string Text)[] files)

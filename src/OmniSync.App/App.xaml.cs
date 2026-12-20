@@ -146,7 +146,8 @@ public partial class App : Application, IDisposable
             drive,
             new WindowsRecycleBin(),
             KnownFolders.Limits(),
-            Environment.MachineName);
+            Environment.MachineName,
+            new WindowsRecycledFiles());
         return new MainViewModel(_service, account);
     }
 
@@ -236,6 +237,18 @@ public partial class App : Application, IDisposable
 
     private void Quit()
     {
+        var sending = _service?.CurrentTransfer is not null
+            ? " Hay un archivo a medias: continuará cuando vuelvas a abrir OmniSync."
+            : "";
+        if (!Dialog.Confirm(
+            MainWindow,
+            "¿Salir de OmniSync?",
+            "Mientras esté cerrado no se sincroniza nada: lo que cambies no tendrá copia en OneDrive y podrías perderlo si le pasa algo a este equipo." + sending,
+            "Salir"))
+        {
+            return;
+        }
+
         _exiting = true;
         _model?.CancelSync();
         Shutdown();

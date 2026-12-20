@@ -59,3 +59,7 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 24. **La Papelera conserva las carpetas** y se restaura a la ubicación original, siempre con confirmación.
     Si el nombre está ocupado no se reemplaza: lo restaurado se llama "nombre (restaurado)". Lo borrado se
     recuerda 30 días, fuera del límite de la actividad.
+25. **Restaurar usa primero la copia del equipo**: si sigue en la Papelera de Windows con el mismo tamaño y
+    huella, se copia (el original se queda allí) y no se descarga. Si OneDrive ya no lo tiene, se recupera
+    del equipo y se sube. Lo que no vuelve se queda en la Papelera de la app, con el motivo a la vista.
+26. **Salir pide confirmación** y explica que sin la app no se sincroniza. Cerrar la ventana solo la oculta.

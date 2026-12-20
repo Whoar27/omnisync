@@ -21,6 +21,7 @@ public partial class Dialog : Window
         else
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Topmost = true; // Sin ventana detrás, podría quedar tapado.
         }
 
         // En una pregunta, Intro por descuido no confirma: el foco empieza en Cancelar.

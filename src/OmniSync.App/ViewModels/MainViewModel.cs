@@ -407,7 +407,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             var message = result.NewName is null ? "" : $"Ya había algo con ese nombre: se restauró como «{result.NewName}».";
             return (true, result.Failed == 0
                 ? message
-                : $"{message} No se pudieron restaurar {result.Failed} elementos de dentro.".Trim());
+                : $"{message} No se pudieron restaurar {result.Failed} elementos; siguen en la Papelera. {result.FirstFailure}".Trim());
         }
         catch (Exception error) when (error is CloudException or OperationCanceledException or MsalException)
         {

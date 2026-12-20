@@ -18,6 +18,15 @@
                     </StackPanel>
                 </Border>
 
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Este equipo" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox IsChecked="{Binding StartWithWindows}" Content="Abrir OmniSync al iniciar Windows" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0"
+                                   Text="Arranca oculto, junto al reloj, y sincroniza en segundo plano." />
+                    </StackPanel>
+                </Border>
+
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Acerca de" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>

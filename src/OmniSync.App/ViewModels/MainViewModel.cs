@@ -91,6 +91,24 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public string PersonText => $"Carpeta en OneDrive: OmniSync/{Person}";
 
+    public bool StartWithWindows
+    {
+        get => AutoStart.Enabled;
+        set
+        {
+            try
+            {
+                AutoStart.Enabled = value;
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                Error = "No se pudo cambiar el arranque con Windows: " + error.Message;
+            }
+
+            Raise(nameof(StartWithWindows));
+        }
+    }
+
     public static string DeviceText => "Este equipo: " + Environment.MachineName;
 
     public static string VersionText =>

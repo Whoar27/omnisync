@@ -84,8 +84,18 @@ public partial class App : Application, IDisposable
         timer.Tick += async (_, _) => await _model.SyncAsync();
         timer.Start();
 
-        window.Show();
+        // Al arrancar con Windows no se muestra la ventana, salvo que falte algo por configurar.
+        var background = e.Args.Contains(AutoStart.BackgroundArgument);
+        if (!background)
+        {
+            window.Show();
+        }
+
         await _model.StartAsync();
+        if (background && _model.Step != Screen.Status)
+        {
+            ShowWindow();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

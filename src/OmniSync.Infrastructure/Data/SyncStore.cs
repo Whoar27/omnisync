@@ -1,0 +1,330 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using OmniSync.Core.Sync;
+using OmniSync.Infrastructure.Local;
+
+namespace OmniSync.Infrastructure.Data;
+
+/// <summary>Un elemento de la nube como lo entrega la consulta de cambios: por identificadores.</summary>
+public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKind Kind, FileContent? Content = null, string? ETag = null);
+
+public sealed record PendingOperation(long Id, OperationType Type, string Path, string? NewPath);
+
+/// <summary>
+/// Estado local en SQLite. Cada método que escribe es una sola transacción:
+/// ante un corte, queda todo o nada. No es seguro para usarse desde varios hilos a la vez.
+/// </summary>
+public sealed class SyncStore : IDisposable
+{
+    private const int SchemaVersion = 1;
+
+    private readonly SqliteConnection _connection;
+
+    private SyncStore(SqliteConnection connection, bool recovered)
+    {
+        _connection = connection;
+        Recovered = recovered;
+    }
+
+    /// <summary>True si la base anterior estaba dañada y se apartó: no se debe borrar nada.</summary>
+    public bool Recovered { get; }
+
+    public static SyncStore Open(string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        try
+        {
+            return new SyncStore(Connect(file), recovered: false);
+        }
+        catch (SqliteException error) when (error.SqliteErrorCode is 11 or 26) // Dañada o no es una base.
+        {
+            // Se conserva para poder revisarla; nunca se elimina.
+            var suffix = ".dañada-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
+            foreach (var part in new[] { "", "-wal", "-shm" })
+            {
+                if (File.Exists(file + part))
+                {
+                    File.Move(file + part, file + suffix + part);
+                }
+            }
+
+            return new SyncStore(Connect(file), recovered: true);
+        }
+    }
+
+    private static SqliteConnection Connect(string file)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+        try
+        {
+            connection.Open();
+            Run(connection, "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
+            if ((string)Scalar(connection, "PRAGMA quick_check")! != "ok")
+            {
+                throw new SqliteException("La base de datos está dañada.", 11);
+            }
+
+            var version = (long)Scalar(connection, "PRAGMA user_version")!;
+            if (version > SchemaVersion)
+            {
+                throw new InvalidOperationException("La base de datos es de una versión más nueva de OmniSync.");
+            }
+
+            if (version == 0)
+            {
+                using var transaction = connection.BeginTransaction();
+                Run(connection, """
+                    CREATE TABLE base_item (
+                        pair TEXT, key TEXT, path TEXT NOT NULL, kind INTEGER NOT NULL,
+                        remote_id TEXT NOT NULL, local_id TEXT, size INTEGER, hash TEXT,
+                        PRIMARY KEY (pair, key));
+                    CREATE TABLE remote_node (
+                        pair TEXT, id TEXT, parent_id TEXT NOT NULL, name TEXT NOT NULL,
+                        kind INTEGER NOT NULL, size INTEGER, hash TEXT, etag TEXT,
+                        PRIMARY KEY (pair, id));
+                    CREATE TABLE remote_cursor (pair TEXT PRIMARY KEY, cursor TEXT NOT NULL);
+                    CREATE TABLE hash_cache (
+                        pair TEXT, path TEXT, size INTEGER, modified INTEGER, local_id TEXT, hash TEXT,
+                        PRIMARY KEY (pair, path));
+                    CREATE TABLE operation (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, type INTEGER NOT NULL,
+                        path TEXT NOT NULL, new_path TEXT);
+                    PRAGMA user_version = 1;
+                    """);
+                transaction.Commit();
+            }
+
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    public IReadOnlyList<BaseItem> GetBase(string pair) => Query(
+        "SELECT path, kind, remote_id, local_id, size, hash FROM base_item WHERE pair = $p",
+        r => new BaseItem(r.GetString(0), (ItemKind)r.GetInt32(1), r.GetString(2), Text(r, 3), Content(r, 4)),
+        ("$p", pair));
+
+    // ---- Diario de operaciones ----
+
+    /// <summary>Se llama antes de tocar un archivo.</summary>
+    public long Begin(string pair, SyncOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+
+        Execute(
+            "INSERT INTO operation (pair, type, path, new_path) VALUES ($p, $t, $a, $n)",
+            ("$p", pair), ("$t", (int)operation.Type), ("$a", operation.Path), ("$n", operation.NewPath));
+        return (long)Scalar(_connection, "SELECT last_insert_rowid()")!;
+    }
+
+    /// <summary>
+    /// Cierra la operación y actualiza la base a la vez. Solo se llama cuando ya se comprobó el resultado.
+    /// </summary>
+    /// <param name="removedPath">Entrada de base que la operación sustituye o elimina.</param>
+    /// <param name="saved">Estado confirmado; null si el elemento ya no existe.</param>
+    public void Complete(long operationId, string pair, string? removedPath, BaseItem? saved) => InTransaction(() =>
+    {
+        if (removedPath is not null)
+        {
+            Execute("DELETE FROM base_item WHERE pair = $p AND key = $k", ("$p", pair), ("$k", Key(removedPath)));
+        }
+
+        if (saved is not null)
+        {
+            Save(pair, saved);
+        }
+
+        Abandon(operationId);
+    });
+
+    /// <summary>Como <see cref="Complete"/> para un movimiento: arrastra lo que haya dentro.</summary>
+    public void CompleteMove(long operationId, string pair, string from, string to) => InTransaction(() =>
+    {
+        var prefix = Key(from) + "/";
+        var moved = GetBase(pair)
+            .Where(i => Key(i.Path) == Key(from) || Key(i.Path).StartsWith(prefix, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var item in moved)
+        {
+            Execute("DELETE FROM base_item WHERE pair = $p AND key = $k", ("$p", pair), ("$k", Key(item.Path)));
+        }
+
+        foreach (var item in moved)
+        {
+            Save(pair, item with { Path = to + item.Path[from.Length..] });
+        }
+
+        Abandon(operationId);
+    });
+
+    /// <summary>Descarta la anotación sin cambiar la base: la siguiente ronda vuelve a decidir.</summary>
+    public void Abandon(long operationId) => Execute("DELETE FROM operation WHERE id = $i", ("$i", operationId));
+
+    /// <summary>Operaciones que quedaron a medias, para revisarlas al arrancar.</summary>
+    public IReadOnlyList<PendingOperation> Pending(string pair) => Query(
+        "SELECT id, type, path, new_path FROM operation WHERE pair = $p ORDER BY id",
+        r => new PendingOperation(r.GetInt64(0), (OperationType)r.GetInt32(1), r.GetString(2), Text(r, 3)),
+        ("$p", pair));
+
+    // ---- Nube ----
+
+    public string? GetCursor(string pair) =>
+        Query("SELECT cursor FROM remote_cursor WHERE pair = $p", r => r.GetString(0), ("$p", pair)).SingleOrDefault();
+
+    /// <summary>Guarda los cambios y el cursor juntos: el cursor nunca se adelanta.</summary>
+    public void ApplyRemoteChanges(
+        string pair, IEnumerable<RemoteNode> changed, IEnumerable<string> removedIds, string cursor) => InTransaction(() =>
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        ArgumentNullException.ThrowIfNull(removedIds);
+
+        foreach (var id in removedIds)
+        {
+            Execute("DELETE FROM remote_node WHERE pair = $p AND id = $i", ("$p", pair), ("$i", id));
+        }
+
+        foreach (var node in changed)
+        {
+            Execute(
+                "INSERT OR REPLACE INTO remote_node VALUES ($p, $i, $a, $n, $k, $s, $h, $e)",
+                ("$p", pair), ("$i", node.Id), ("$a", node.ParentId), ("$n", node.Name), ("$k", (int)node.Kind),
+                ("$s", node.Content?.Size), ("$h", node.Content?.Hash), ("$e", node.ETag));
+        }
+
+        Execute("INSERT OR REPLACE INTO remote_cursor VALUES ($p, $c)", ("$p", pair), ("$c", cursor));
+    });
+
+    /// <summary>
+    /// Reconstruye las rutas desde la raíz del par. Si algún elemento no llega hasta ella, el listado
+    /// está incompleto.
+    /// </summary>
+    public (bool Complete, IReadOnlyList<RemoteItem> Items) GetRemoteItems(string pair, string rootId)
+    {
+        var nodes = Query(
+            "SELECT id, parent_id, name, kind, size, hash, etag FROM remote_node WHERE pair = $p AND id <> $r",
+            r => new RemoteNode(r.GetString(0), r.GetString(1), r.GetString(2), (ItemKind)r.GetInt32(3), Content(r, 4), Text(r, 6)),
+            ("$p", pair), ("$r", rootId));
+
+        var children = nodes.ToLookup(n => n.ParentId, StringComparer.Ordinal);
+        var items = new List<RemoteItem>();
+        var pending = new Stack<(string Id, string Prefix)>([(rootId, "")]);
+        while (pending.TryPop(out var current))
+        {
+            foreach (var node in children[current.Id])
+            {
+                var path = current.Prefix + node.Name;
+                items.Add(new RemoteItem(path, node.Kind, node.Id, node.Content, node.ETag));
+                pending.Push((node.Id, path + "/"));
+            }
+        }
+
+        return (items.Count == nodes.Count && GetCursor(pair) is not null, items);
+    }
+
+    // ---- Caché de hash ----
+
+    public IReadOnlyDictionary<string, CachedHash> GetHashCache(string pair) => Query(
+        "SELECT path, size, modified, local_id, hash FROM hash_cache WHERE pair = $p",
+        r => (Path: r.GetString(0), Value: new CachedHash(r.GetInt64(1), r.GetInt64(2), Text(r, 3), r.GetString(4))),
+        ("$p", pair)).ToDictionary(x => x.Path, x => x.Value, StringComparer.OrdinalIgnoreCase);
+
+    public void SaveHashCache(string pair, IReadOnlyDictionary<string, CachedHash> cache) => InTransaction(() =>
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+
+        Execute("DELETE FROM hash_cache WHERE pair = $p", ("$p", pair));
+        foreach (var (path, value) in cache)
+        {
+            Execute(
+                "INSERT INTO hash_cache VALUES ($p, $a, $s, $m, $l, $h)",
+                ("$p", pair), ("$a", path), ("$s", value.Size), ("$m", value.ModifiedTicks), ("$l", value.LocalId), ("$h", value.Hash));
+        }
+    });
+
+    public void Dispose() => _connection.Dispose();
+
+    // ---- Utilidades ----
+
+    private void Save(string pair, BaseItem item) => Execute(
+        "INSERT OR REPLACE INTO base_item VALUES ($p, $k, $a, $t, $r, $l, $s, $h)",
+        ("$p", pair), ("$k", Key(item.Path)), ("$a", item.Path), ("$t", (int)item.Kind), ("$r", item.RemoteId),
+        ("$l", item.LocalId), ("$s", item.Content?.Size), ("$h", item.Content?.Hash));
+
+    private static string Key(string path) => path.ToUpperInvariant();
+
+    private static string? Text(SqliteDataReader reader, int column) =>
+        reader.IsDBNull(column) ? null : reader.GetString(column);
+
+    private static FileContent? Content(SqliteDataReader reader, int column) =>
+        reader.IsDBNull(column) || reader.IsDBNull(column + 1)
+            ? null
+            : new FileContent(reader.GetInt64(column), reader.GetString(column + 1));
+
+    private SqliteTransaction? _transaction;
+
+    private void InTransaction(Action action)
+    {
+        using var transaction = _connection.BeginTransaction();
+        _transaction = transaction;
+        try
+        {
+            action();
+            transaction.Commit();
+        }
+        finally
+        {
+            _transaction = null;
+        }
+    }
+
+    private SqliteCommand Command(string sql, (string Name, object? Value)[] parameters)
+    {
+        var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        command.Transaction = _transaction;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        return command;
+    }
+
+    private void Execute(string sql, params (string, object?)[] parameters)
+    {
+        using var command = Command(sql, parameters);
+        command.ExecuteNonQuery();
+    }
+
+    private List<T> Query<T>(string sql, Func<SqliteDataReader, T> map, params (string, object?)[] parameters)
+    {
+        using var command = Command(sql, parameters);
+        using var reader = command.ExecuteReader();
+        var result = new List<T>();
+        while (reader.Read())
+        {
+            result.Add(map(reader));
+        }
+
+        return result;
+    }
+
+    private static void Run(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static object? Scalar(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
+    }
+}

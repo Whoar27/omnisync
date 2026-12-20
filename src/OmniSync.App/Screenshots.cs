@@ -1,0 +1,55 @@
+#if DEBUG
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using OmniSync.App.ViewModels;
+using OmniSync.Infrastructure.Engine;
+
+namespace OmniSync.App;
+
+/// <summary>Imágenes de cada pantalla con datos de ejemplo, sin cuenta, red ni carpetas reales.</summary>
+internal static class Screenshots
+{
+    public static void Save(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        using var model = new MainViewModel(null, null) { Person = "homero", AccountName = "cuenta@ejemplo.com" };
+        model.People.Add("pedroperez");
+        model.People.Add("whoar");
+        model.Choices.Add(new FolderChoice("Escritorio", @"C:\Users\homero\Desktop", null, null));
+        model.Choices.Add(new FolderChoice("Documentos", @"C:\Users\homero\Documents", null, null));
+        model.Choices.Add(new FolderChoice(
+            "Imágenes", @"C:\Users\homero\OneDrive\Pictures",
+            "Ya la sincroniza OneDrive: si la marcas, se guardará dos veces.", null));
+
+        static SyncFolder Folder(string name) => new(name, name, @"C:\Users\homero\" + name, name);
+        model.Show(
+        [
+            new FolderStatus(Folder("Documentos"), FolderState.UpToDate, LastSync: new DateTimeOffset(2026, 1, 1, 10, 30, 0, TimeSpan.Zero)),
+            new FolderStatus(
+                Folder("Imágenes"), FolderState.NeedsConfirmation, "Hay 60 borrados esperando tu confirmación.",
+                HeldDeletions: Enumerable.Range(1, 60).Select(i => $"vacaciones/foto-{i}.jpg").ToList()),
+            new FolderStatus(Folder("Videos"), FolderState.Problem, "La carpeta no existe o el disco no está conectado."),
+        ]);
+
+        var window = new MainWindow(model) { ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
+        window.Show();
+        foreach (var step in Enum.GetValues<Screen>())
+        {
+            model.Step = step;
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+            var client = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
+            var image = new RenderTargetBitmap(
+                (int)client.ActualWidth, (int)client.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            image.Render(client);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var file = File.Create(Path.Combine(folder, $"{(int)step + 1}-{step}.png"));
+            encoder.Save(file);
+        }
+    }
+}
+#endif

@@ -1,0 +1,17 @@
+<!-- Único sitio con colores. Un tema oscuro define estas mismas claves. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Brush.Window" Color="#F5F7FA" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.SurfaceHover" Color="#EDF2F8" />
+    <SolidColorBrush x:Key="Brush.Border" Color="#D9DFE7" />
+    <SolidColorBrush x:Key="Brush.Text" Color="#1B2430" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#5B6675" />
+    <SolidColorBrush x:Key="Brush.Accent" Color="#1463C9" />
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="#0F50A6" />
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Brush.Success" Color="#1C7C45" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="#9A5B00" />
+    <SolidColorBrush x:Key="Brush.WarningSurface" Color="#FFF5E0" />
+    <SolidColorBrush x:Key="Brush.Danger" Color="#B3261E" />
+</ResourceDictionary>

@@ -1,13 +1,171 @@
-﻿using System.Configuration;
-using System.Data;
+using System.ComponentModel;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Threading;
+using OmniSync.App.Themes;
+using OmniSync.App.ViewModels;
+using OmniSync.Infrastructure.Auth;
+using OmniSync.Infrastructure.Data;
+using OmniSync.Infrastructure.Engine;
+using OmniSync.Infrastructure.Execution;
+using OmniSync.Infrastructure.Graph;
+using Forms = System.Windows.Forms;
 
 namespace OmniSync.App;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
-public partial class App : Application
+public partial class App : Application, IDisposable
 {
-}
+    private const string InstanceName = "OmniSync.Instancia";
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
 
+    private Mutex? _instance;
+    private EventWaitHandle? _show;
+    private RegisteredWaitHandle? _showWait;
+    private HttpClient? _http;
+    private SyncService? _service;
+    private MainViewModel? _model;
+    private Forms.NotifyIcon? _tray;
+    private bool _exiting;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnStartup(e);
+        ThemeManager.ApplyLight(Resources);
+
+#if DEBUG
+        if (e.Args is ["--capturas", var target])
+        {
+            Screenshots.Save(target);
+            Shutdown();
+            return;
+        }
+#endif
+
+        // Dos instancias sobre las mismas carpetas se estorbarían: la segunda solo muestra la primera.
+        _show = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Mostrar");
+        _instance = new Mutex(initiallyOwned: true, InstanceName, out var first);
+        if (!first)
+        {
+            _show.Set();
+            Shutdown();
+            return;
+        }
+
+        try
+        {
+            _model = await CreateModelAsync();
+        }
+#pragma warning disable CA1031 // Si no puede arrancar, se explica el motivo y se cierra.
+        catch (Exception error)
+#pragma warning restore CA1031
+        {
+            MessageBox.Show(error.Message, "OmniSync no pudo iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
+
+        var window = new MainWindow(_model);
+        window.Closing += OnWindowClosing;
+        MainWindow = window;
+        CreateTray();
+
+        _showWait = ThreadPool.RegisterWaitForSingleObject(
+            _show, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
+
+        _service!.Changed += (_, _) => Dispatcher.BeginInvoke(_model.Refresh);
+        var timer = new DispatcherTimer { Interval = Interval };
+        timer.Tick += async (_, _) => await _model.SyncAsync();
+        timer.Start();
+
+        window.Show();
+        await _model.StartAsync();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Dispose();
+        base.OnExit(e);
+    }
+
+    public void Dispose()
+    {
+        _showWait?.Unregister(null);
+        _tray?.Dispose();
+        _model?.Dispose();
+        _http?.Dispose();
+        _show?.Dispose();
+        _instance?.Dispose();
+
+        // El servicio no se cierra aquí: puede quedar un ciclo terminando y la base aguanta el corte.
+        GC.SuppressFinalize(this);
+    }
+
+    private sealed record Registration(string ClientId, string RedirectUri);
+
+    private async Task<MainViewModel> CreateModelAsync()
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, "omnisync.json");
+        var registration = (File.Exists(file) ? JsonSerializer.Deserialize<Registration>(await File.ReadAllTextAsync(file)) : null)
+            ?? throw new InvalidOperationException("Falta omnisync.json con el identificador de la aplicación de Microsoft.");
+
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OmniSync");
+        Directory.CreateDirectory(data);
+
+        var account = await MicrosoftAccount.CreateAsync(registration.ClientId, registration.RedirectUri, data);
+        _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(5) };
+        var drive = new GraphDrive(_http, account.GetTokenAsync);
+        _service = new SyncService(
+            new ConfigStore(Path.Combine(data, "config.json")),
+            SyncStore.Open(Path.Combine(data, "estado.db")),
+            drive,
+            drive,
+            new WindowsRecycleBin(),
+            KnownFolders.Limits(),
+            Environment.MachineName);
+        return new MainViewModel(_service, account);
+    }
+
+    private void CreateTray()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Abrir OmniSync", null, (_, _) => ShowWindow());
+        menu.Items.Add("Sincronizar ahora", null, async (_, _) => await _model!.SyncAsync());
+        menu.Items.Add("Salir", null, (_, _) => Quit());
+
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Application,
+            Text = "OmniSync",
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _tray.DoubleClick += (_, _) => ShowWindow();
+    }
+
+    // Cerrar la ventana la deja en la bandeja: la sincronización sigue.
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (!_exiting)
+        {
+            e.Cancel = true;
+            MainWindow.Hide();
+        }
+    }
+
+    private void ShowWindow()
+    {
+        MainWindow.Show();
+        MainWindow.WindowState = WindowState.Normal;
+        MainWindow.Activate();
+    }
+
+    private void Quit()
+    {
+        _exiting = true;
+        _model?.CancelSync();
+        Shutdown();
+    }
+}

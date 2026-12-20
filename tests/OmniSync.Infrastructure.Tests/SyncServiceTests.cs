@@ -95,6 +95,21 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
     }
 
     [Fact]
+    public async Task Another_account_starts_over_without_deleting()
+    {
+        await _service.UseAccountAsync("uno@ejemplo.com");
+        await AddAsync("Documentos", 2);
+        await _service.SyncAllAsync(default);
+
+        await _service.UseAccountAsync("otra@ejemplo.com");
+
+        Assert.Empty(_service.Config.Folders);
+        Assert.Null(_service.Config.Person);
+        Assert.Equal(2, Directory.GetFiles(_temp.Full("Documentos")).Length);
+        Assert.Empty(_cloud.Recycled);
+    }
+
+    [Fact]
     public async Task Overlapping_folders_are_rejected()
     {
         await AddAsync("Documentos", 0);

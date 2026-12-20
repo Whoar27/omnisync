@@ -11,3 +11,6 @@ releases/
 *.db-wal
 *.db-shm
 appsettings.Local.json
+
+# Identificador de la app de Microsoft de cada instalación
+src/OmniSync.App/omnisync.json

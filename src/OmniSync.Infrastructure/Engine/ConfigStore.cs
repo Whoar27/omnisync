@@ -9,6 +9,9 @@ public sealed record SyncFolder(string Id, string Name, string LocalPath, string
 
 public sealed record AppConfig
 {
+    /// <summary>Cuenta de Microsoft a la que pertenecen las carpetas configuradas.</summary>
+    public string? Account { get; init; }
+
     public string? Person { get; init; }
 
     public string? PersonFolderId { get; init; }

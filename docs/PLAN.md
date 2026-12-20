@@ -26,6 +26,15 @@ masivo cuenta todo el ciclo, no solo una ronda.
   versión antigua y archivo sacado de la carpeta. Solo simulados: paginación, cursor caducado, límite
   de peticiones y reanudación de una subida. Falta matar el proceso de verdad.
 
+Interfaz: primera versión en modo claro (2026-12-20). Arranca y sus pantallas se revisaron con datos de
+ejemplo; el recorrido completo con una cuenta aún no se ha probado.
+
+Para ejecutarla hace falta `src/OmniSync.App/omnisync.json` (ver `omnisync.example.json`):
+
+```powershell
+dotnet run --project src/OmniSync.App
+```
+
 Sin probar de la fase 1: carpeta compartida (falta una segunda cuenta).
 
 ```powershell

@@ -80,6 +80,28 @@ public sealed class SyncService(
         Save(Config with { Person = person.Name, PersonFolderId = person.Id });
     }, cancellationToken);
 
+    /// <summary>Con otra cuenta las carpetas configuradas ya no valen: se quitan, sin borrar archivos.</summary>
+    public Task UseAccountAsync(string account) => LockedAsync(() =>
+    {
+        if (string.Equals(Config.Account, account, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.CompletedTask;
+        }
+
+        var previous = Config;
+        Save(previous.Account is null ? previous with { Account = account } : new AppConfig { Account = account });
+        if (previous.Account is not null)
+        {
+            foreach (var folder in previous.Folders)
+            {
+                store.ResetPair(folder.Id);
+                Forget(folder.Id);
+            }
+        }
+
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+
     public string? CheckFolder(string path) =>
         FolderRules.Check(path, Config.Folders.Select(f => f.LocalPath), limits.System, limits.Containers);
 

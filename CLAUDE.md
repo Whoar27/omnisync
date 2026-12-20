@@ -26,3 +26,4 @@ lee `docs/SINCRONIZACION.md` y usa la skill `motor-sync`.
 ## Interfaz
 Primero completa en modo claro. Nada de colores escritos en las pantallas: siempre recursos del tema
 con `DynamicResource`, para añadir después el modo oscuro y el automático del sistema.
+Las acciones de cada pantalla van en el pie de la ventana: la principal a la derecha.

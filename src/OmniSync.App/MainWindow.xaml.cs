@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using OmniSync.App.ViewModels;
 
@@ -24,6 +25,14 @@ public partial class MainWindow : Window
     private async void OnPerson(object sender, RoutedEventArgs e) => await _model.ChoosePersonAsync(Id(sender));
 
     private async void OnNewPerson(object sender, RoutedEventArgs e) => await _model.ChoosePersonAsync(NewPerson.Text);
+
+    private async void OnNewPersonKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            await _model.ChoosePersonAsync(NewPerson.Text);
+        }
+    }
 
     private async void OnConfirmFolders(object sender, RoutedEventArgs e) => await _model.ConfirmChoicesAsync();
 

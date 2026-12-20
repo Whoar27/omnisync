@@ -7,7 +7,6 @@ este archivo. Las tareas nuevas se anotan aquí en cuanto aparecen.
 Ninguna.
 
 ## Pendientes
-- [ ] Probar la recuperación matando el proceso de verdad.
 - [ ] Probar la Papelera de Windows con archivos que no caben o con la papelera desactivada.
 - [ ] Reanudar una subida grande después de cerrar el programa (hoy empieza de nuevo).
 
@@ -30,6 +29,7 @@ Ninguna.
 - [x] Interfaz en modo claro: inicio de sesión, persona, carpetas, estado y bandeja.
 - [x] Resultado de cada sincronización, actividad reciente, panel junto al reloj y avisos.
 - [x] Icono propio (se regenera con `tools/make-icon.ps1`).
+- [x] Prueba que mata el proceso a mitad de una descarga y de una subida.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

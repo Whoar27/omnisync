@@ -24,7 +24,7 @@ masivo cuenta todo el ciclo, no solo una ronda.
   sincronizaron entre sí a través de la cuenta real, dentro de `OmniSync/pruebas`: subidas y descargas
   (con un archivo de 25 MB por fragmentos y uno vacío), conflicto, renombrado, borrado, rechazo por
   versión antigua y archivo sacado de la carpeta. Solo simulados: paginación, cursor caducado, límite
-  de peticiones y reanudación de una subida. Falta matar el proceso de verdad.
+  de peticiones y reanudación de una subida. Matar el proceso a mitad de una transferencia está probado.
 
 Interfaz: primera versión en modo claro (2026-12-20). Arranca y sus pantallas se revisaron con datos de
 ejemplo; el recorrido completo con una cuenta aún no se ha probado.

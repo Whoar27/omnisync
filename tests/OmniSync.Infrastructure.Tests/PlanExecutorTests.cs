@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Data;
@@ -20,7 +21,16 @@ internal sealed class Rig : IDisposable, IRecycleBin
         Directory.CreateDirectory(Root);
         Bin = _temp.Full("papelera");
         Directory.CreateDirectory(Bin);
-        Store = SyncStore.Open(_temp.Full("estado.db"));
+        Reopen();
+    }
+
+    public string Database => _temp.Full("estado.db");
+
+    /// <summary>Como un arranque nuevo del programa.</summary>
+    [MemberNotNull(nameof(Store), nameof(Executor))]
+    public void Reopen()
+    {
+        Store = SyncStore.Open(Database);
         Executor = new PlanExecutor(Store, Cloud, this, new SyncPairContext(Pair, Root, FakeCloud.RootId));
     }
 
@@ -30,9 +40,9 @@ internal sealed class Rig : IDisposable, IRecycleBin
 
     public FakeCloud Cloud { get; } = new();
 
-    public SyncStore Store { get; }
+    public SyncStore Store { get; private set; }
 
-    public PlanExecutor Executor { get; }
+    public PlanExecutor Executor { get; private set; }
 
     public bool BinAvailable { get; set; } = true;
 

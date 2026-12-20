@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\OmniSync.Core\OmniSync.Core.csproj" />
     <ProjectReference Include="..\..\src\OmniSync.Infrastructure\OmniSync.Infrastructure.csproj" />
+    <ProjectReference Include="..\OmniSync.CrashHost\OmniSync.CrashHost.csproj" />
   </ItemGroup>
 
 </Project>

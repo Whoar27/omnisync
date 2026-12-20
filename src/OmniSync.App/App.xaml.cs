@@ -39,6 +39,7 @@ public partial class App : Application, IDisposable
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnStartup(e);
+        AppProfile.Start(e.Args);
         ThemeManager.Start(this);
         ThemeManager.Apply(AppTheme.System);
 
@@ -52,8 +53,8 @@ public partial class App : Application, IDisposable
 #endif
 
         // Dos instancias sobre las mismas carpetas se estorbarían: la segunda solo muestra la primera.
-        _show = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Mostrar");
-        _instance = new Mutex(initiallyOwned: true, InstanceName, out var first);
+        _show = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + AppProfile.InstanceSuffix + ".Mostrar");
+        _instance = new Mutex(initiallyOwned: true, InstanceName + AppProfile.InstanceSuffix, out var first);
         if (!first)
         {
             _show.Set();
@@ -133,7 +134,7 @@ public partial class App : Application, IDisposable
         var registration = (File.Exists(file) ? JsonSerializer.Deserialize<Registration>(await File.ReadAllTextAsync(file)) : null)
             ?? throw new InvalidOperationException("Falta omnisync.json con el identificador de la aplicación de Microsoft.");
 
-        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OmniSync");
+        var data = AppProfile.DataFolder();
         Directory.CreateDirectory(data);
 
         var account = await MicrosoftAccount.CreateAsync(registration.ClientId, registration.RedirectUri, data);
@@ -171,7 +172,8 @@ public partial class App : Application, IDisposable
 
     private void UpdateTray()
     {
-        _tray!.Text = "OmniSync: " + _model!.Summary;
+        var text = "OmniSync" + AppProfile.Suffix + ": " + _model!.Summary;
+        _tray!.Text = text.Length > 63 ? text[..63] : text; // NotifyIcon admite hasta 63 caracteres.
 
         // Un aviso cuando algo pasa a necesitar atención, no en cada ciclo.
         var attention = _model.Folders
@@ -204,7 +206,7 @@ public partial class App : Application, IDisposable
         _tray = new Forms.NotifyIcon
         {
             Icon = LoadTrayIcon(),
-            Text = "OmniSync",
+            Text = "OmniSync" + AppProfile.Suffix,
             ContextMenuStrip = menu,
             Visible = true,
         };

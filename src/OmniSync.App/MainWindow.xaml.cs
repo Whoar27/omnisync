@@ -12,6 +12,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = _model = model;
+        Title += AppProfile.Suffix;
     }
 
     private void OnSection(object sender, RoutedEventArgs e) =>

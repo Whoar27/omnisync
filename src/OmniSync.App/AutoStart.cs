@@ -15,11 +15,16 @@ internal static class AutoStart
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(Key);
-            return key?.GetValue(Value) is string;
+            return AppProfile.Name is null && key?.GetValue(Value) is string;
         }
 
         set
         {
+            if (AppProfile.Name is not null)
+            {
+                return; // Los perfiles de prueba nunca tocan el arranque con Windows.
+            }
+
             using var key = Registry.CurrentUser.CreateSubKey(Key);
             if (value)
             {

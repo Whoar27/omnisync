@@ -20,12 +20,17 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-            <TextBlock Style="{StaticResource SectionTitle}" Text="Actividad reciente" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="{Binding HistoryGlyph}"
+                        ToolTip="{Binding HistoryTip}" AutomationProperties.Name="{Binding HistoryTip}" Click="OnHistory"
+                        Margin="0,0,8,0" VerticalAlignment="Bottom" />
+                <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding ActivityTitle}" />
+            </DockPanel>
         </StackPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="28,0,28,10">
-                <TextBlock Style="{StaticResource Muted}" Text="Aquí aparecerán los archivos que se sincronicen."
+                <TextBlock Style="{StaticResource Muted}" Text="{Binding NoActivityText}"
                            Visibility="{Binding NoActivityVisibility}" />
                 <ContentControl Content="{Binding Transfer}" ContentTemplate="{StaticResource TransferTemplate}"
                                 Visibility="{Binding TransferVisibility}" Focusable="False" />

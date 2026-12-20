@@ -28,6 +28,8 @@ public sealed class ActivityRow(ActivityEntry entry, string? root = null)
         () => Shell.Open(Target!),
         () => entry.Type is not (OperationType.RecycleLocal or OperationType.RecycleRemote) && Target is not null);
 
+    public bool CanOpen => Open.CanExecute(null);
+
     private string? Target
     {
         get

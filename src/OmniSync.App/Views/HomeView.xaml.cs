@@ -12,5 +12,7 @@ public partial class HomeView : UserControl
 
     private async void OnSync(object sender, RoutedEventArgs e) => await Model.SyncAsync();
 
+    private void OnHistory(object sender, RoutedEventArgs e) => Model.ShowHistory = !Model.ShowHistory;
+
     private async void OnPause(object sender, RoutedEventArgs e) => await Model.TogglePauseAsync();
 }

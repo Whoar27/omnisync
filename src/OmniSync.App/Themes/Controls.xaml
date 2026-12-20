@@ -441,7 +441,12 @@
     </DataTemplate>
 
     <DataTemplate x:Key="ActivityTemplate">
-        <Button Style="{StaticResource RowButton}" Command="{Binding Open}" HorizontalContentAlignment="Stretch">
+        <!-- Abrir pide doble clic (o Intro): un solo clic no debe abrir nada. -->
+        <Button Style="{StaticResource RowButton}" IsEnabled="{Binding CanOpen}" HorizontalContentAlignment="Stretch">
+        <Button.InputBindings>
+            <MouseBinding Gesture="LeftDoubleClick" Command="{Binding Open}" />
+            <KeyBinding Key="Return" Command="{Binding Open}" />
+        </Button.InputBindings>
         <DockPanel>
             <Image DockPanel.Dock="Left" Source="{Binding Image}" Width="32" Height="32"
                    Margin="0,2,12,0" VerticalAlignment="Top" />

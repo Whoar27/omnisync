@@ -15,6 +15,7 @@
                             <ContextMenu x:Name="Menu">
                                 <MenuItem Header="Abrir OmniSync" Tag="&#xE80F;" Click="OnOpen" />
                                 <MenuItem Header="Sincronizar ahora" Tag="&#xE895;" Click="OnSync" />
+                                <MenuItem x:Name="HistoryItem" Click="OnHistory" />
                                 <MenuItem x:Name="PauseItem" Click="OnPause" />
                                 <MenuItem Header="Configuración" Tag="&#xE713;" Click="OnSettings" />
                                 <MenuItem Header="Salir de OmniSync" Tag="&#xE7E8;" Click="OnQuit" />
@@ -56,11 +57,13 @@
 
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="16,0,8,8">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource Muted}" Text="Aquí aparecerán los archivos que se sincronicen."
-                               Visibility="{Binding NoActivityVisibility}" />
+                    <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="Historial" Margin="0,0,0,6"
+                               Visibility="{Binding FlyoutTitleVisibility}" />
+                    <TextBlock Style="{StaticResource Muted}" Text="{Binding FlyoutNoActivityText}"
+                               Visibility="{Binding FlyoutNoActivityVisibility}" />
                     <ContentControl Content="{Binding Transfer}" ContentTemplate="{DynamicResource TransferTemplate}"
                                     Visibility="{Binding TransferVisibility}" Focusable="False" />
-                    <ItemsControl ItemsSource="{Binding Activity}" ItemTemplate="{DynamicResource ActivityTemplate}" />
+                    <ItemsControl ItemsSource="{Binding FlyoutActivity}" ItemTemplate="{DynamicResource ActivityTemplate}" />
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

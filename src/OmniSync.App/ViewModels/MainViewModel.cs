@@ -244,8 +244,84 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public ObservableCollection<ActivityRow> Activity { get; } = [];
 
+    public ObservableCollection<ActivityRow> FlyoutActivity { get; } = [];
+
+    private bool _history;
+    private bool _flyoutHistory;
+
+    /// <summary>Por defecto solo se ve lo de la última hora; el historial se pide aparte.</summary>
+    public bool ShowHistory
+    {
+        get => _history;
+        set
+        {
+            Set(ref _history, value);
+            RebuildActivity();
+            Raise(nameof(ActivityTitle));
+            Raise(nameof(HistoryGlyph));
+            Raise(nameof(HistoryTip));
+            Raise(nameof(NoActivityText));
+        }
+    }
+
+    public bool FlyoutHistory
+    {
+        get => _flyoutHistory;
+        set
+        {
+            Set(ref _flyoutHistory, value);
+            RebuildActivity();
+            Raise(nameof(FlyoutTitleVisibility));
+        }
+    }
+
+    public string ActivityTitle => ShowHistory ? "Historial" : "Actividad reciente";
+
+    public string HistoryGlyph => ShowHistory ? "\uE72B" : "\uE81C";
+
+    public string HistoryTip => ShowHistory ? "Ver solo lo reciente" : "Ver el historial";
+
+    public string NoActivityText =>
+        ShowHistory ? "Todavía no hay actividad." : "Todo en orden: no hay cambios en la última hora.";
+
+    public Visibility FlyoutTitleVisibility => FlyoutHistory ? Visibility.Visible : Visibility.Collapsed;
+
+    public string FlyoutNoActivityText =>
+        FlyoutHistory ? "Todavía no hay actividad." : "Sin cambios en la última hora.";
+
     public Visibility NoActivityVisibility =>
         Activity.Count == 0 && Transfer is null ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility FlyoutNoActivityVisibility =>
+        FlyoutActivity.Count == 0 && Transfer is null ? Visibility.Visible : Visibility.Collapsed;
+
+    private static readonly TimeSpan Recent = TimeSpan.FromHours(1);
+
+    /// <summary>Se llama también con el paso del tiempo: lo que pasa de una hora sale solo de la lista.</summary>
+    public void RebuildActivity()
+    {
+        Fill(Activity, ShowHistory);
+        Fill(FlyoutActivity, FlyoutHistory);
+        Raise(nameof(NoActivityVisibility));
+        Raise(nameof(FlyoutNoActivityVisibility));
+        Raise(nameof(FlyoutNoActivityText));
+    }
+
+    private void Fill(ObservableCollection<ActivityRow> rows, bool everything)
+    {
+        var limit = DateTimeOffset.Now - Recent;
+        var want = _shown.Where(e => everything || e.At >= limit).ToList();
+        if (rows.Select(r => r.Entry).SequenceEqual(want))
+        {
+            return;
+        }
+
+        rows.Clear();
+        foreach (var entry in want)
+        {
+            rows.Add(Row(entry));
+        }
+    }
 
     /// <summary>El archivo en curso, o la cuenta si no se está sincronizando.</summary>
     public TransferRow? Transfer { get; private set; }
@@ -258,6 +334,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         Raise(nameof(Transfer));
         Raise(nameof(TransferVisibility));
         Raise(nameof(NoActivityVisibility));
+        Raise(nameof(FlyoutNoActivityVisibility));
         Raise(nameof(Current));
     }
 
@@ -632,20 +709,13 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     public void ShowActivity(IReadOnlyList<ActivityEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        if (entries.SequenceEqual(_shown))
+        if (!entries.SequenceEqual(_shown))
         {
-            return;
+            _shown = entries;
+            Browser.Reload();
         }
 
-        _shown = entries;
-        Browser.Reload();
-        Activity.Clear();
-        foreach (var entry in entries)
-        {
-            Activity.Add(Row(entry));
-        }
-
-        Raise(nameof(NoActivityVisibility));
+        RebuildActivity();
     }
 
     public void Dispose() => _sync.Dispose();

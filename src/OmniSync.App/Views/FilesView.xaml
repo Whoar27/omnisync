@@ -7,10 +7,20 @@
             </DockPanel>
         </Border>
         <DockPanel Margin="28,24,28,10">
-            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                 <TextBlock Style="{StaticResource Title}" Text="Archivos" />
                 <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding Browser.Location}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="{Binding Browser.Note}" />
+                <TextBlock Margin="0,4,0,0" Text="{Binding Browser.Note}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
             <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
                     BorderThickness="1" CornerRadius="8">

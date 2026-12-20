@@ -87,6 +87,8 @@ public partial class TrayFlyout : Window
     /// <summary>El menú del engranaje.</summary>
     internal System.Windows.Controls.ContextMenu OpenMenu()
     {
+        HistoryItem.Header = _model.FlyoutHistory ? "Ver solo lo reciente" : "Ver historial";
+        HistoryItem.Tag = _model.FlyoutHistory ? "\uE72B" : "\uE81C";
         PauseItem.Header = _model.Paused ? "Reanudar sincronización" : "Pausar sincronización";
         PauseItem.Tag = _model.Paused ? "\uE768" : "\uE769";
         Menu.PlacementTarget = Gear;
@@ -102,6 +104,8 @@ public partial class TrayFlyout : Window
     }
 
     private void OnQuit(object sender, RoutedEventArgs e) => _quit();
+
+    private void OnHistory(object sender, RoutedEventArgs e) => _model.FlyoutHistory = !_model.FlyoutHistory;
 
     private async void OnSync(object sender, RoutedEventArgs e) => await _model.SyncAsync();
 

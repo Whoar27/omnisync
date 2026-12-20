@@ -101,6 +101,11 @@ internal static class Screenshots
             Capture($"6-{(int)section}-{section}");
         }
 
+        model.Section = Section.Home;
+        model.ShowHistory = true;
+        Capture("6-5-Historial");
+        model.ShowHistory = false;
+
         // Dentro de una carpeta de ejemplo, para ver la columna de estado.
         var sample = Directory.CreateTempSubdirectory("omnisync-capturas-");
         try

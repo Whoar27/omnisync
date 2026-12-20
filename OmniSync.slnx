@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OmniSync.App/OmniSync.App.csproj" />
+    <Project Path="src/OmniSync.Core/OmniSync.Core.csproj" />
+    <Project Path="src/OmniSync.Infrastructure/OmniSync.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OmniSync.Core.Tests/OmniSync.Core.Tests.csproj" />
+  </Folder>
+</Solution>

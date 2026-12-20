@@ -1,0 +1,124 @@
+=============================================================
+ACUERDO DE LICENCIA DE USUARIO FINAL (EULA) - OMNISYNC v1.0.5
+=============================================================
+
+IMPORTANTE - LEA ATENTAMENTE: Este Acuerdo de Licencia de Usuario Final 
+(en adelante, "el Acuerdo" o "EULA") es un acuerdo legal vinculante entre 
+usted (ya sea una persona física o una entidad jurídica, en adelante "el 
+Usuario" o "Licenciatario") y William Hoyos (en adelante, "el Licenciante" 
+o "Autor"), para el uso del producto de software OmniSync, que incluye 
+los ejecutables, base de datos local SQLite, recursos gráficos, lógicas 
+de sincronización y la documentación asociada (en adelante, "el Software").
+
+AL INSTALAR, COPIAR, ACCEDER O UTILIZAR DE CUALQUIER OTRA FORMA EL SOFTWARE, 
+USTED ACEPTA QUEDAR VINCULADO POR LOS TÉRMINOS Y CONDICIONES DE ESTE ACUERDO. 
+SI NO ESTÁ DE ACUERDO CON LOS TÉRMINOS DE ESTE EULA, NO INSTALE NI UTILICE 
+EL SOFTWARE.
+
+------------------------------------------------------------------------
+SECCIÓN 1. CONCESIÓN DE LA LICENCIA
+------------------------------------------------------------------------
+De conformidad con los términos de este Acuerdo, el Licenciante otorga al 
+Usuario una licencia personal, exclusiva, no transferible, no sublicenciable 
+y de carácter perpetuo para instalar y utilizar el Software en sus equipos 
+informáticos autorizados para la sincronización, respaldo y gestión de 
+archivos. Esta licencia no otorga derechos de propiedad sobre el 
+código fuente del Software.
+
+------------------------------------------------------------------------
+SECCIÓN 2. DERECHOS DE AUTOR Y PROPIEDAD INTELECTUAL
+------------------------------------------------------------------------
+El Software está protegido por las leyes de propiedad intelectual de la 
+República de Colombia, tratados internacionales de derechos de autor y 
+cualquiera otra legislación aplicable. Todos los títulos, algoritmos de 
+sincronización, logotipos (Isotipo O-S) y el diseño de la interfaz son de 
+propiedad exclusiva de William Hoyos.
+
+Queda estrictamente reservado cualquier derecho que no sea otorgado 
+expresamente en este Acuerdo.
+
+------------------------------------------------------------------------
+SECCIÓN 3. DESCARGO DE RESPONSABILIDAD DE TERCEROS (MICROSOFT)
+------------------------------------------------------------------------
+OmniSync es una aplicación independiente desarrollada por terceros. 
+OmniSync hace uso de la interfaz de programación de aplicaciones (API) 
+de Microsoft Graph para interactuar con el servicio de almacenamiento en 
+la nube Microsoft OneDrive. 
+
+OMNISYNC NO ES UN PRODUCTO DE MICROSOFT CORPORATION. Este Software no está 
+patrocinado, avalado, respaldado, certificado, ni afiliado de ninguna 
+manera con Microsoft Corporation. El uso de las marcas registradas 
+"Microsoft", "OneDrive" y "Microsoft Graph" es meramente descriptivo. 
+El Usuario acepta estar sujeto a los propios Términos de Servicio de 
+Microsoft y Políticas de Privacidad de Microsoft al conectar su cuenta.
+
+------------------------------------------------------------------------
+SECCIÓN 4. RESTRICCIONES DE USO Y PROHIBICIONES
+------------------------------------------------------------------------
+El Usuario acepta cumplir con las siguientes prohibiciones expresas:
+a) No descompilar, realizar ingeniería inversa, desensamblar ni intentar 
+   descubrir o reconstruir el código fuente del Software bajo ninguna 
+   circunstancia.
+b) No modificar, adaptar, traducir, alquilar, arrendar, revender, 
+   distribuir o crear trabajos derivados basados en el Software.
+c) No remover ni alterar ningún aviso de derechos de autor o marca registrada.
+
+------------------------------------------------------------------------
+SECCIÓN 5. INTEGRIDAD DE LOS DATOS Y LÍMITE DE RESPONSABILIDAD
+------------------------------------------------------------------------
+El Software interactúa directamente con el sistema de archivos local y el 
+sistema de archivos en la nube del Usuario mediante ciclos asíncronos.
+Debido a la naturaleza crítica de la gestión de archivos, el Licenciante 
+(William Hoyos) DECLINA TODA RESPONSABILIDAD sobre los datos del Usuario.
+
+El Licenciante no se hace responsable en absoluto de:
+a) Pérdida, corrupción, eliminación accidental o alteración de archivos, 
+   documentos, fotos o cualquier otro dato local o en la nube.
+b) Conflictos de sincronización, sobreescrituras no deseadas o errores de 
+   hashing que puedan resultar en archivos dañados.
+c) Caídas, bloqueos de cuenta o suspensiones por parte del proveedor del 
+   servicio de nube (Microsoft) a causa del volumen de tráfico generado 
+   por el Software.
+
+El Usuario es el único y exclusivo responsable de mantener copias de seguridad 
+(backups) redundantes e independientes de toda su información sensible ANTES 
+y DURANTE el uso de OmniSync.
+
+------------------------------------------------------------------------
+SECCIÓN 6. PRIVACIDAD Y SEGURIDAD DE CREDENCIALES
+------------------------------------------------------------------------
+OmniSync ejecuta sus operaciones de forma 100% local en la máquina del 
+Usuario (Client-Side). Las credenciales de acceso (Tokens de Microsoft OAuth) 
+se almacenan exclusivamente en el Administrador de Credenciales nativo del 
+Sistema Operativo Windows (Keyring). El Licenciante no incluye sistemas de 
+telemetría, ni recopila, transmite o almacena los datos, archivos, ni las 
+contraseñas del Usuario en servidores propios de terceros.
+
+------------------------------------------------------------------------
+SECCIÓN 7. EXCLUSIÓN TOTAL DE GARANTÍAS
+------------------------------------------------------------------------
+EL SOFTWARE SE ENTREGA "TAL CUAL" Y "SEGÚN DISPONIBILIDAD", SIN GARANTÍAS 
+DE NINGÚN TIPO, YA SEAN EXPRESAS O IMPLÍCITAS. EL LICENCIANTE NO GARANTIZA 
+QUE EL SOFTWARE ESTÉ LIBRE DE ERRORES O QUE NO AFECTARÁ EL RENDIMIENTO 
+DEL SISTEMA.
+
+BAJO NINGUNA CIRCUNSTANCIA EL LICENCIANTE (WILLIAM HOYOS) SERÁ RESPONSABLE 
+POR DAÑOS DIRECTOS, INDIRECTOS, INCIDENTALES, ESPECIALES O CONSECUENTES 
+(INCLUYENDO, SIN LIMITACIÓN, DAÑOS POR PÉRDIDA DE BENEFICIOS, INTERRUPCIÓN 
+DE LA ACTIVIDAD, PÉRDIDA ABSOLUTA O PARCIAL DE INFORMACIÓN Y ARCHIVOS) 
+DERIVADOS DEL USO O DE LA IMPOSIBILIDAD DE USO DE ESTE SOFTWARE.
+
+------------------------------------------------------------------------
+SECCIÓN 8. INFORMACIÓN DE CONTACTO Y SOPORTE TÉCNICO
+------------------------------------------------------------------------
+Para cualquier asunto relacionado con este Acuerdo o para solicitar 
+soporte técnico oficial de OmniSync, puede contactar al autor:
+
+Desarrollador Principal: William Hoyos
+Sitio Web Corporativo: https://williamhoyos.com
+Corro Electrónico de Soporte: soporte@williamhoyos.com
+Lanzamiento Estable de Producción - Versión 1.0.5
+
+=============================================================
+Copyright (c) 2026 William Hoyos. Todos los derechos reservados.
+=============================================================

@@ -1,0 +1,76 @@
+# Sincronización segura
+
+Ningún diseño garantiza cubrir todos los escenarios. Por eso las reglas están pensadas para que un
+caso no previsto termine en una copia de más o en una pausa, nunca en una pérdida.
+
+## Reglas inviolables
+1. **Nada se borra de forma definitiva.** Siempre a una papelera (OneDrive o Windows). Si la
+   papelera no está disponible, no se borra.
+2. **Nunca se escribe sobre el archivo final.** Se descarga a un temporal en el mismo volumen, se
+   verifica tamaño y hash, se fuerza a disco y se reemplaza de forma atómica.
+3. **Se vuelve a comprobar antes de actuar.** Si el origen o el destino cambiaron desde que se
+   planificó la operación, se cancela y se vuelve a planificar.
+4. **Ausencia no es borrado.** Carpeta raíz inexistente, disco desconectado, permiso denegado o
+   escaneo incompleto detienen ese par; no generan borrados.
+5. **Modificar gana a borrar.** Si un lado borró y el otro modificó, se restaura el modificado.
+6. **Ante la duda, se conservan las dos versiones.**
+7. **El estado base solo cambia tras confirmar** que la operación terminó en ambos lados.
+8. **El cursor de cambios de la nube solo avanza** en la misma transacción que guarda esos cambios
+   como trabajo pendiente.
+9. **Borrados masivos requieren confirmación** (más de 50 archivos o más de la cuarta parte de un par,
+   con un mínimo de 10).
+10. **Si la base de datos no es fiable, no se borra nada.** Se reconstruye comparando contenidos.
+
+## Cómo decide: comparación de tres vías
+Para cada elemento se comparan **base** (último estado sincronizado), **local** y **nube**.
+
+| Local respecto a base | Nube respecto a base | Acción |
+|---|---|---|
+| Igual | Igual | Nada |
+| Cambió | Igual | Subir |
+| Igual | Cambió | Descargar |
+| Cambió | Cambió, mismo contenido | Actualizar base |
+| Cambió | Cambió, distinto | Conflicto: conservar ambos |
+| Borrado | Igual | Enviar a papelera de la nube |
+| Igual | Borrado | Enviar a papelera de Windows |
+| Borrado | Cambió | Descargar |
+| Cambió | Borrado | Subir de nuevo |
+| Sin base | Existe en ambos, distinto | Conflicto: conservar ambos |
+
+Los avisos del sistema de archivos solo sirven para reaccionar rápido. La verdad sale de escanear:
+al arrancar, al reconectar, al despertar el equipo, si se pierden avisos y periódicamente. Así se
+detectan los cambios hechos con la app cerrada. Las fechas nunca deciden quién gana.
+
+## Interrupciones
+Cada operación se anota en un diario antes de empezar y se cierra al terminar. Al arrancar, las
+operaciones abiertas se verifican contra el estado real y se repiten o se descartan; repetirlas
+no debe causar daño.
+
+| Momento del apagón o cancelación | Resultado esperado |
+|---|---|
+| Descargando | El archivo original intacto; queda un temporal que se reanuda o elimina |
+| Entre reemplazar y anotar | Al arrancar, el contenido coincide con la nube: se actualiza la base |
+| Subiendo por fragmentos | Se pregunta al servidor qué recibió y se reanuda; si caducó, se reinicia |
+| Después de subir, antes de anotar | Se compara el hash: no se duplica |
+| Borrando | Se comprueba si ya está en la papelera |
+| Escribiendo la base de datos | SQLite deshace la transacción incompleta |
+
+## Otros escenarios que deben tener prueba
+| Escenario | Respuesta |
+|---|---|
+| Archivo abierto o bloqueado | Reintentar más tarde y avisar |
+| Archivo cambiando mientras se sube | Descartar esa subida y reintentar al estabilizarse |
+| Disco lleno o cuota agotada | Pausar lo que escribe y avisar |
+| Nombre o ruta no válidos en OneDrive | Marcar y avisar; no renombrar sin permiso |
+| Mayúsculas: nombres que solo difieren en eso | Tratar como conflicto |
+| Enlaces simbólicos y uniones | No seguirlos |
+| Archivos solo en línea de otro proveedor | No leerlos ni tratarlos como borrados |
+| Carpeta que ya sincroniza el OneDrive oficial | Advertir y no sincronizarla |
+| Carpeta raíz movida o renombrada | Pausar y preguntar |
+| Carpetas sincronizadas anidadas | No permitirlas |
+| Renombrar o mover | Reconocerlo por identificador; no borrar y volver a subir |
+| Cursor de cambios caducado (410) | Listado completo sin borrar nada automáticamente |
+| Límite de peticiones (429) | Respetar Retry-After |
+| Sesión revocada o cuenta distinta | Pausar; no mezclar datos de otra cuenta |
+| Dos instancias de la app | Solo se permite una |
+| Errores repetidos | Espera creciente y estado visible; nunca descartar el trabajo pendiente |

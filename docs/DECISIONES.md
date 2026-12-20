@@ -1,0 +1,25 @@
+# Decisiones
+
+Fecha inicial: 2026-12-20.
+
+| # | Decisión | Motivo | Descartado |
+|---|---|---|---|
+| 1 | C# con .NET 10 (soporte largo) | Rendimiento e integración con Windows y Microsoft | Python, Rust, Go, C++ |
+| 2 | WPF | Maduro y suficiente para una app de bandeja | WinUI 3, Avalonia |
+| 3 | SQLite | Transaccional, resiste apagones, un solo archivo, sin servidor | Archivos JSON, LiteDB, RocksDB, un servidor de base de datos |
+| 4 | Núcleo puro separado | Permite probar todos los escenarios sin red ni disco | Lógica mezclada con la interfaz |
+| 5 | Comparación de tres vías | Detecta cambios aunque la app estuviera cerrada | Confiar en avisos y fechas |
+| 6 | Papeleras nativas de OneDrive y Windows | Menos código propio capaz de perder datos | Carpeta `.trash` propia |
+| 7 | Cliente propio sobre Graph, MSAL para iniciar sesión | Control de reintentos y condiciones | SDK completo de Graph |
+| 8 | Velopack | Actualiza solo y no pide administrador | Inno Setup, MSIX, ClickOnce |
+
+## Pendiente de una prueba técnica: cómo entran varias personas
+**Preferida:** cada persona con su cuenta y una carpeta que el dueño le comparte. Da privacidad y
+permite quitar el acceso.
+
+Riesgos sin verificar: `sharedWithMe` está retirada; habría que llegar a la carpeta mediante un
+acceso directo agregado a "Mis archivos"; no está documentado que la consulta de cambios funcione en
+una carpeta compartida entre cuentas personales; probablemente exija `Files.ReadWrite.All`.
+
+**Alternativa si falla:** todos con la misma cuenta. Es simple, pero **no hay privacidad**: cualquiera
+puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al dueño.

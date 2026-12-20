@@ -1,0 +1,21 @@
+# OmniSync: instrucciones de trabajo
+
+Sincronizador para Windows en C# / .NET 10 / WPF. Responde y documenta en español;
+identificadores del código en inglés.
+
+## Prioridad
+No perder información del usuario. Está por encima de velocidad, funciones y estética.
+Antes de tocar cualquier cosa que lea, escriba, mueva o borre archivos (locales o remotos),
+lee `docs/SINCRONIZACION.md` y usa la skill `motor-sync`.
+
+## Forma de trabajar
+- El dueño del proyecto delega las decisiones técnicas: decide, anótalo en `docs/DECISIONES.md` y sigue.
+- Si pide solo una respuesta o revisión, no modifiques nada.
+- Cambios pequeños, con pruebas. No declares terminado nada sin ejecutar la skill `verificar`.
+- Prueba la sincronización solo con carpetas y cuentas de prueba, nunca con datos reales.
+
+## Estructura
+- `src/OmniSync.Core`: reglas y decisiones puras. Sin disco, red, base de datos ni interfaz.
+- `src/OmniSync.Infrastructure`: SQLite, sistema de archivos, Microsoft Graph, autenticación.
+- `src/OmniSync.App`: WPF y bandeja del sistema.
+- `tests/`: pruebas.

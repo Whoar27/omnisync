@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+releases/
+
+# Secretos y datos locales
+.env
+*.db
+*.db-wal
+*.db-shm
+appsettings.Local.json

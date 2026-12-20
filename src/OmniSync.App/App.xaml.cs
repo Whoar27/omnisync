@@ -167,7 +167,40 @@ public partial class App : Application, IDisposable
             _model!.Refresh();
             _watcher!.Watch(_service!.Config.Folders.Select(f => f.LocalPath));
             UpdateTray();
+            UpdateExplorerEntry();
         });
+    }
+
+    private string? _entryShown;
+
+    /// <summary>La entrada «OmniSync» del Explorador sigue a las carpetas configuradas. Los perfiles de prueba no la crean.</summary>
+    private void UpdateExplorerEntry()
+    {
+        if (AppProfile.Name is not null || _service is null)
+        {
+            return;
+        }
+
+        var folders = _service.Config.Person is null
+            ? []
+            : _service.Config.Folders.Select(f => (f.Name, f.LocalPath)).ToList();
+        var signature = string.Join('|', folders.Select(f => f.Name + "=" + f.LocalPath));
+        if (signature == _entryShown)
+        {
+            return;
+        }
+
+        try
+        {
+            var hub = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OmniSync");
+            new ExplorerNavigation(hub, Environment.ProcessPath ?? "").Apply(folders);
+            _entryShown = signature;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
+            or System.Security.SecurityException or InvalidOperationException)
+        {
+            // Es un detalle de comodidad: si no se puede, la aplicación sigue igual y se reintenta en el próximo cambio.
+        }
     }
 
     private void UpdateTray()

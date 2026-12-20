@@ -251,23 +251,27 @@ public sealed class GraphDrive(
         return page.GetProperty("value").GetArrayLength() > 0;
     }
 
-    public async Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken)
+    public async Task RestoreAsync(string id, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             using var response = await SendAsync(
-                () => Request(HttpMethod.Post, $"{Api}/items/{Escape(id)}/restore",
-                    Json(newName is null ? new JsonObject() : new JsonObject { ["name"] = newName })), cancellationToken);
+                () => Request(HttpMethod.Post, $"{Api}/items/{Escape(id)}/restore", Json(new JsonObject())), cancellationToken);
             if (response.IsSuccessStatusCode)
             {
                 return;
             }
 
             var code = ErrorCode(await response.Content.ReadAsStringAsync(cancellationToken));
-            var taken = code == "nameAlreadyExists";
+
+            // Restaurar algo que ya está fuera de la papelera da este choque: está donde debe.
+            if (code == "nameAlreadyExists" && await IsLiveAsync(id, cancellationToken))
+            {
+                return;
+            }
 
             // Varias restauraciones seguidas en la misma carpeta pueden chocar: se reintenta.
-            if (!taken && attempt < 4
+            if (attempt < 4
                 && response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Locked or HttpStatusCode.InternalServerError)
             {
                 await Task.Delay(Backoff(attempt), cancellationToken);
@@ -278,12 +282,41 @@ public sealed class GraphDrive(
             {
                 HttpStatusCode.NotFound => "Ya no está en la papelera de OneDrive.",
                 HttpStatusCode.InsufficientStorage => "El almacenamiento de OneDrive está lleno.",
-                _ when taken => "Ya hay algo con ese nombre en OneDrive.",
                 _ => $"OneDrive no pudo restaurarlo ({(int)response.StatusCode} {code}).",
             })
             {
-                NameTaken = taken,
+                Missing = response.StatusCode == HttpStatusCode.NotFound,
             };
+        }
+    }
+
+    public async Task<RemoteNode?> FindChildAsync(string parentId, string name, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Get, $"{Api}/items/{Escape(parentId)}:/{Uri.EscapeDataString(name)}"), cancellationToken);
+        return response.StatusCode == HttpStatusCode.NotFound ? null : Node(await ReadAsync(response, cancellationToken));
+    }
+
+    public async Task<bool> IsLiveAsync(string id, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Get, $"{Api}/items/{Escape(id)}?$select=id"), cancellationToken);
+        return response.StatusCode == HttpStatusCode.NotFound ? false
+            : response.IsSuccessStatusCode ? true
+            : throw Rejected(response);
+    }
+
+    public async Task DestroyAsync(string id, CancellationToken cancellationToken)
+    {
+        using var drive = await SendAsync(() => Request(HttpMethod.Get, $"{Api}?$select=id"), cancellationToken);
+        var driveId = (await ReadAsync(drive, cancellationToken)).GetProperty("id").GetString()!;
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Post,
+                $"https://graph.microsoft.com/v1.0/drives/{Escape(driveId)}/items/{Escape(id)}/permanentDelete"),
+            cancellationToken);
+        if (response.StatusCode != HttpStatusCode.NoContent)
+        {
+            throw Rejected(response);
         }
     }
 

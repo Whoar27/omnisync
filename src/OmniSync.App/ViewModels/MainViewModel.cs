@@ -392,7 +392,37 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
         Raise(nameof(TrashPath));
         Raise(nameof(CanTrashUp));
+        Raise(nameof(CanEmptyTrash));
         Raise(nameof(NoTrashVisibility));
+    }
+
+    public int TrashCount => _shownTrash.Count(d => !d.Path.EndsWith('/'));
+
+    public bool CanEmptyTrash => _shownTrash.Count > 0;
+
+    public async Task<string> EmptyTrashAsync()
+    {
+        try
+        {
+            var result = await service!.EmptyTrashAsync(CancellationToken.None);
+            _ = LoadStorageAsync();
+            var message = "";
+            if (result.Failed > 0)
+            {
+                message = $"No se pudieron borrar {result.Failed} elementos; siguen en la Papelera. {result.FirstFailure}";
+            }
+
+            if (result.KeptLocal > 0)
+            {
+                message += $" En la Papelera de Windows quedan {result.KeptLocal} copias que no se pudo comprobar que fueran las mismas.";
+            }
+
+            return message.Trim();
+        }
+        catch (Exception error) when (error is OperationCanceledException or MsalException)
+        {
+            return error.Message;
+        }
     }
 
     public RestorePreview PreviewRestore(ActivityEntry entry) => service!.PreviewRestore(entry);

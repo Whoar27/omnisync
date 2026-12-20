@@ -4,7 +4,9 @@ Ningún diseño garantiza cubrir todos los escenarios. Por eso las reglas están
 caso no previsto termine en una copia de más o en una pausa, nunca en una pérdida.
 
 ## Reglas inviolables
-1. **Nada se borra de forma definitiva.** Siempre a una papelera (OneDrive o Windows). Si la
+1. **La sincronización no borra nada de forma definitiva** (la única excepción es «Vaciar papelera», que
+   pide la persona y confirma: borra lo que lista la Papelera de la app y solo copias idénticas).
+   Siempre a una papelera (OneDrive o Windows). Si la
    papelera no está disponible, no se borra.
 2. **Nunca se escribe sobre el archivo final.** Se descarga a un temporal en el mismo volumen, se
    verifica tamaño y hash, se fuerza a disco y se reemplaza de forma atómica.
@@ -84,4 +86,6 @@ no debe causar daño.
 | Errores repetidos | Espera creciente y estado visible; nunca descartar el trabajo pendiente |
 | Restaurar algo cuyo nombre ya está ocupado | Vuelve con otro nombre; no se reemplaza nada |
 | Restaurar y la copia sigue en la Papelera de Windows | Se copia de ahí si es idéntica; no se descarga |
+| Vaciar la Papelera con algo ya restaurado por otro lado | No se borra: solo sale de la lista |
+| Vaciar la Papelera y la copia del equipo no coincide | La copia se queda en la Papelera de Windows |
 | Restaurar varios y alguno falla | El que falla sigue en la Papelera, dentro de su carpeta |

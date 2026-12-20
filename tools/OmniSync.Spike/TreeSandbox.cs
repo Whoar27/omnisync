@@ -14,8 +14,11 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
     private readonly HashSet<string> _owned = new(StringComparer.Ordinal) { testsFolderId };
     private readonly HashSet<string> _issued = new(StringComparer.Ordinal); // Direcciones que dio Graph.
 
-    [GeneratedRegex("^(?<id>[^/:]+)((?<action>/(content|children|delta|restore))|(?<named>:/[^/:]+:/(content|createUploadSession)))?$")]
+    [GeneratedRegex("^(?<id>[^/:]+)((?<action>/(content|children|delta|restore|permanentDelete))|(?<named>:/[^/:]+:/(content|createUploadSession)))?$")]
     private static partial Regex ItemPath();
+
+    [GeneratedRegex("^/v1\\.0/drives/[^/:]+/items/(?<rest>[^/:]+/permanentDelete)$")]
+    private static partial Regex DrivePath();
 
     public bool IsAllowed(HttpMethod method, Uri uri, bool withToken, string? body)
     {
@@ -36,6 +39,18 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
         }
 
         var path = Uri.UnescapeDataString(uri.AbsolutePath);
+        if (method == HttpMethod.Get && path == "/v1.0/me/drive")
+        {
+            return true; // Identificador de la unidad.
+        }
+
+        // El borrado definitivo va por /drives/{id}; vale lo mismo que /me/drive.
+        var byDrive = DrivePath().Match(path);
+        if (byDrive.Success)
+        {
+            path = Items + byDrive.Groups["rest"].Value;
+        }
+
         if (!path.StartsWith(Items, StringComparison.Ordinal) || path.Contains("..", StringComparison.Ordinal))
         {
             return false;
@@ -56,7 +71,7 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
 
         if (method == HttpMethod.Post)
         {
-            return action is "/children" or "/restore" || named.EndsWith(":/createUploadSession", StringComparison.Ordinal);
+            return action is "/children" or "/restore" or "/permanentDelete" || named.EndsWith(":/createUploadSession", StringComparison.Ordinal);
         }
 
         if (method == HttpMethod.Put)

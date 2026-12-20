@@ -63,3 +63,10 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     huella, se copia (el original se queda allí) y no se descarga. Si OneDrive ya no lo tiene, se recupera
     del equipo y se sube. Lo que no vuelve se queda en la Papelera de la app, con el motivo a la vista.
 26. **Salir pide confirmación** y explica que sin la app no se sincroniza. Cerrar la ventana solo la oculta.
+27. **«Vaciar papelera»** (pedido por el dueño) es el único borrado definitivo. Nunca vacía las papeleras de
+    Windows ni de OneDrive: borra uno por uno lo que lista la app. En OneDrive comprueba antes que el
+    elemento no esté en uso; en Windows exige mismo tamaño y huella.
+28. **Cómo se comporta OneDrive personal (comprobado)**: al restaurar sobre un nombre ocupado ignora el
+    nombre pedido y renombra al archivo actual a "nombre(1)"; "borrar para siempre" no hace nada con lo que
+    está en su papelera. Por eso restaurar vuelve a poner el nombre del archivo actual, y vaciar saca cada
+    elemento de la papelera y lo borra ya fuera, tras comprobar que no está en uso.

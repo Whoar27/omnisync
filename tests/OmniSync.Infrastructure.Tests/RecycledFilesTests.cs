@@ -24,6 +24,44 @@ public sealed class RecycledFilesTests : IDisposable
         Assert.Empty(recycled.Find(@"C:\datos\carpeta-otra\a.bin"));
     }
 
+    [Fact]
+    public void Deletes_only_identical_copies()
+    {
+        var same = Path.Combine(_bin, "$RSAME.txt");
+        var other = Path.Combine(_bin, "$ROTHER.txt");
+        Add("SAME.txt", @"C:\datos\a.txt");
+        Add("OTHER.txt", @"C:\datos\a.txt");
+        File.WriteAllText(same, "igual");
+        File.WriteAllText(other, "distinto");
+        var recycled = new WindowsRecycledFiles(_ => _bin);
+        var content = FileHasher.TryRead(same)!.Value;
+
+        Assert.Equal(1, recycled.Delete(@"C:\datos\a.txt", content));
+
+        Assert.False(File.Exists(same));
+        Assert.False(File.Exists(Path.Combine(_bin, "$ISAME.txt")));
+        Assert.True(File.Exists(other));
+        Assert.Equal(1, recycled.Delete(@"C:\datos\a.txt", null));
+        Assert.True(File.Exists(other));
+    }
+
+    [Fact]
+    public void A_deleted_folder_goes_only_when_it_keeps_no_file()
+    {
+        Add("DIR", @"C:\datos\carpeta");
+        var inside = Path.Combine(_bin, "$RDIR", "sub");
+        Directory.CreateDirectory(inside);
+        File.WriteAllText(Path.Combine(inside, "sin-sincronizar.txt"), "única copia");
+        var recycled = new WindowsRecycledFiles(_ => _bin);
+
+        recycled.DeleteEmptyFolder(@"C:\datos\carpeta");
+        Assert.True(Directory.Exists(inside));
+
+        File.Delete(Path.Combine(inside, "sin-sincronizar.txt"));
+        recycled.DeleteEmptyFolder(@"C:\datos\carpeta");
+        Assert.False(Directory.Exists(Path.Combine(_bin, "$RDIR")));
+    }
+
     private void Add(string id, string origin)
     {
         var name = Encoding.Unicode.GetBytes(origin + "\0");

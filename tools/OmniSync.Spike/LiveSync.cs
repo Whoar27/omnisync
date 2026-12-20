@@ -28,7 +28,7 @@ internal static class LiveSync
             .ToArray();
     }
 
-    public static async Task<int> RunAsync(Func<CancellationToken, Task<string>> getToken)
+    public static async Task<int> RunAsync(Func<CancellationToken, Task<string>> getToken, bool probing = false)
     {
         var failures = 0;
         void Check(string name, bool ok, string detail = "")
@@ -97,8 +97,63 @@ internal static class LiveSync
             }
         }
 
+        // Qué hace OneDrive de verdad al restaurar y al borrar para siempre, con archivos diminutos.
+        async Task ProbeAsync()
+        {
+            async Task<RemoteNode> Put(string name, string text) => await drive.UploadAsync(
+                testRoot.Id, name, new MemoryStream(Encoding.UTF8.GetBytes(text)), null, null, default);
+
+            async Task List(string title)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get,
+                    $"https://graph.microsoft.com/v1.0/me/drive/items/{testRoot.Id}/children?$select=id,name,size");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await getToken(default));
+                using var response = await http.SendAsync(request);
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Console.WriteLine($"     {title}: " + string.Join(", ", json.RootElement.GetProperty("value").EnumerateArray()
+                    .Select(i => $"{i.GetProperty("name").GetString()} ({i.GetProperty("size").GetInt64()} B, {i.GetProperty("id").GetString()![^4..]})")));
+            }
+
+            async Task Try(string title, Func<Task> action)
+            {
+                try
+                {
+                    await action();
+                    Console.WriteLine($"     {title}: sin error");
+                }
+                catch (CloudException error)
+                {
+                    Console.WriteLine($"     {title}: {error.Message} [ya no existe={error.Missing}]");
+                }
+            }
+
+            var doomed = await Put("revivir-y-borrar.txt", "x");
+            await drive.RecycleAsync(doomed.Id, null, default);
+            await Try("sacar de la papelera", () => drive.RestoreAsync(doomed.Id, default));
+            using (var id = new HttpRequestMessage(HttpMethod.Get, "https://graph.microsoft.com/v1.0/me/drive?$select=id"))
+            {
+                id.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await getToken(default));
+                using var unit = await http.SendAsync(id);
+                using var json = JsonDocument.Parse(await unit.Content.ReadAsStringAsync());
+                using var purge = new HttpRequestMessage(HttpMethod.Post,
+                    $"https://graph.microsoft.com/v1.0/drives/{json.RootElement.GetProperty("id").GetString()}/items/{doomed.Id}/permanentDelete");
+                purge.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await getToken(default));
+                using var answer = await http.SendAsync(purge);
+                Console.WriteLine($"     borrar para siempre fuera de la papelera: {(int)answer.StatusCode}");
+            }
+
+            await Try("restaurar después", () => drive.RestoreAsync(doomed.Id, default));
+            await List("queda");
+        }
+
         try
         {
+            if (probing)
+            {
+                await ProbeAsync();
+                return 0;
+            }
+
             one.Write("a.txt", "uno");
             one.Write("docs/b.txt", "dos");
             one.Write("año #1 (50%).txt", "tres");
@@ -133,23 +188,12 @@ internal static class LiveSync
             await Sync(one, two);
             one.Write(gone.Path, "otro con el mismo nombre");
             await Sync(one, two);
-            var taken = false;
-            try
-            {
-                await drive.RestoreAsync(gone.RemoteId, null, default);
-            }
-            catch (CloudException error)
-            {
-                taken = error.NameTaken;
-                Console.WriteLine($"     sin cambiar el nombre: {error.Message}");
-            }
-
-            Check("Restaurar sobre un nombre ocupado se rechaza", taken);
-            await drive.RestoreAsync(gone.RemoteId, "restaurado.txt", default);
+            await drive.RestoreAsync(gone.RemoteId, default);
             await Sync(one, two);
-            Check("Restaurar con otro nombre conserva los dos", Same() && File.Exists(two.Full("restaurado.txt"))
-                && File.ReadAllText(two.Full("restaurado.txt")) == "tres"
-                && File.ReadAllText(two.Full(gone.Path)) == "otro con el mismo nombre");
+            string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+            Check("Restaurar sobre un nombre ocupado conserva los dos", Same()
+                && two.State().Count(e => e.EndsWith('=' + Hash("tres"), StringComparison.Ordinal)) == 1
+                && two.State().Count(e => e.EndsWith('=' + Hash("otro con el mismo nombre"), StringComparison.Ordinal)) == 1);
 
             var (_, items) = one.Store.GetRemoteItems("par", testRoot.Id);
             var target = items.Single(i => i.Path == "a.txt");

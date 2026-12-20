@@ -4,12 +4,14 @@
             <DockPanel LastChildFill="False">
                 <Button DockPanel.Dock="Left" Content="Atrás" Click="OnUp" IsEnabled="{Binding CanTrashUp}" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Abrir Papelera de Windows" Click="OnWindows" />
+                <Button DockPanel.Dock="Right" Content="Vaciar papelera" Click="OnEmpty" Margin="0,0,8,0"
+                        Foreground="{DynamicResource Brush.Danger}" IsEnabled="{Binding CanEmptyTrash}" />
             </DockPanel>
         </Border>
         <DockPanel Margin="28,24,28,10">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                 <TextBlock Style="{StaticResource Title}" Text="Papelera" />
-                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="OmniSync nunca borra para siempre. Restaurar lo recupera en OneDrive y vuelve a descargarlo aquí; OneDrive lo guarda unos 30 días." />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="La sincronización nunca borra para siempre. Restaurar lo recupera en OneDrive y vuelve a descargarlo aquí; OneDrive lo guarda unos 30 días." />
                 <TextBlock Style="{StaticResource Body}" Margin="0,12,0,0" FontWeight="SemiBold" Text="{Binding TrashPath}" />
                 <TextBlock Style="{StaticResource Muted}" Margin="0,12,0,0" Text="No hay borrados recientes." Visibility="{Binding NoTrashVisibility}" />
             </StackPanel>

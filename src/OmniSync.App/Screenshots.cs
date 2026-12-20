@@ -140,6 +140,12 @@ internal static class Screenshots
         Write(restore, Path.Combine(folder, "9-Restaurar.png"));
         restore.Close();
 
+        var empty = new Dialog(window, "Vaciar papelera", TrashView.EmptyQuestion(3), "Borrar para siempre", cancellable: true);
+        empty.Show();
+        empty.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Write(empty, Path.Combine(folder, "9-Vaciar.png"));
+        empty.Close();
+
         // Elegir un tema debe dejar marcado ese y ningún otro.
         model.Section = Section.Settings;
         window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

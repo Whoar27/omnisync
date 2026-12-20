@@ -9,8 +9,8 @@ public sealed class CloudException : Exception
     {
     }
 
-    /// <summary>El fallo fue porque ya hay otra cosa con ese nombre.</summary>
-    public bool NameTaken { get; init; }
+    /// <summary>El elemento ya no existe en la nube (por ejemplo, ya no está en su papelera).</summary>
+    public bool Missing { get; init; }
 
     public CloudException(string message)
         : base(message)
@@ -78,8 +78,23 @@ public interface ICloudDrive
 
     Task<bool> HasChildrenAsync(string folderId, CancellationToken cancellationToken);
 
-    /// <summary>Saca algo de la papelera de la nube. Solo existe en cuentas personales.</summary>
-    Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken);
+    /// <summary>
+    /// Saca de la papelera de la nube; solo existe en cuentas personales. Si ya estaba fuera, no hace nada.
+    /// Si su nombre estaba ocupado, OneDrive renombra al que lo ocupaba ("nombre(1)").
+    /// </summary>
+    Task RestoreAsync(string id, CancellationToken cancellationToken);
+
+    /// <summary>Lo que hay con ese nombre dentro de la carpeta, o null.</summary>
+    Task<RemoteNode?> FindChildAsync(string parentId, string name, CancellationToken cancellationToken);
+
+    /// <summary>Si existe fuera de la papelera.</summary>
+    Task<bool> IsLiveAsync(string id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Borra para siempre algo que está fuera de la papelera (en la papelera no funciona). Solo al
+    /// vaciar la Papelera de la aplicación.
+    /// </summary>
+    Task DestroyAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>Envía a la papelera de la nube.</summary>
     Task RecycleAsync(string id, string? eTag, CancellationToken cancellationToken);

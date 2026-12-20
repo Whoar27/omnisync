@@ -191,22 +191,50 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
     /// <summary>Como si se hubiera vaciado de la papelera.</summary>
     public void Purge(string id) => _bin.Remove(id);
 
-    public Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken)
+    public bool InBin(string id) => _bin.ContainsKey(id);
+
+    public Task<RemoteNode?> FindChildAsync(string parentId, string name, CancellationToken cancellationToken) =>
+        Task.FromResult(Nodes.Values.FirstOrDefault(
+            n => n.ParentId == parentId && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+    public Task<bool> IsLiveAsync(string id, CancellationToken cancellationToken) => Task.FromResult(Nodes.ContainsKey(id));
+
+    public Task DestroyAsync(string id, CancellationToken cancellationToken)
     {
+        if (!Nodes.ContainsKey(id))
+        {
+            throw new CloudException("No existe.");
+        }
+
+        Nodes.Remove(id);
+        Contents.Remove(id);
+        return Task.CompletedTask;
+    }
+
+    public Task RestoreAsync(string id, CancellationToken cancellationToken)
+    {
+        if (Nodes.ContainsKey(id))
+        {
+            return Task.CompletedTask; // Ya estaba fuera de la papelera.
+        }
+
         if (!_bin.TryGetValue(id, out var item))
         {
-            throw new CloudException("Ya no está en la papelera.");
+            throw new CloudException("Ya no está en la papelera.") { Missing = true };
         }
 
-        var name = newName ?? item.Node.Name;
-        if (Nodes.Values.Any(n => n.ParentId == item.Node.ParentId && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)))
+        // Como OneDrive: si el nombre está ocupado, el que lo ocupaba pasa a llamarse "nombre(1)".
+        var occupant = Nodes.Values.FirstOrDefault(
+            n => n.ParentId == item.Node.ParentId && string.Equals(n.Name, item.Node.Name, StringComparison.OrdinalIgnoreCase));
+        if (occupant is not null)
         {
-            throw new CloudException("El nombre ya existe.") { NameTaken = true };
+            var dot = occupant.Name.LastIndexOf('.');
+            var renamed = dot <= 0 ? occupant.Name + "(1)" : occupant.Name[..dot] + "(1)" + occupant.Name[dot..];
+            Nodes[occupant.Id] = occupant with { Name = renamed, ETag = "v" + ++_next };
         }
 
-        RequireFree(item.Node.ParentId, name);
         _bin.Remove(id);
-        Nodes[id] = item.Node with { Name = name, ETag = "v" + ++_next };
+        Nodes[id] = item.Node with { ETag = "v" + ++_next };
         if (item.Content is not null)
         {
             Contents[id] = item.Content;

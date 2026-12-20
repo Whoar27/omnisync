@@ -44,6 +44,29 @@ public partial class TrashView : UserControl
         }
     }
 
+    private async void OnEmpty(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        var window = Window.GetWindow(this);
+        if (!Dialog.Confirm(window, "Vaciar papelera", EmptyQuestion(Model.TrashCount), "Borrar para siempre"))
+        {
+            return;
+        }
+
+        button.SetCurrentValue(IsEnabledProperty, false);
+        var message = await Model.EmptyTrashAsync();
+        button.SetCurrentValue(IsEnabledProperty, Model.CanEmptyTrash);
+        if (message.Length > 0)
+        {
+            Dialog.Inform(window, "Vaciar papelera", message);
+        }
+    }
+
+    internal static string EmptyQuestion(int files) =>
+        $"Se borrará para siempre lo que aparece en esta Papelera ({files} {(files == 1 ? "archivo" : "archivos")}), "
+        + "en OneDrive y en la Papelera de Windows de este equipo. No se podrá recuperar.\n\n"
+        + "No se toca nada más de las papeleras de Windows ni de OneDrive.";
+
     private async void OnRestore(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;

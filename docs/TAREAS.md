@@ -47,6 +47,7 @@ Ninguna.
 - [x] Restaurar desde la Papelera de la app (comprobado contra OneDrive en `OmniSync/pruebas`).
 - [x] Papelera por carpetas, confirmación al restaurar y nombres repetidos sin reemplazar.
 - [x] Restaurar desde la copia del equipo, motivo de los fallos y confirmación al salir.
+- [x] Vaciar la Papelera de la app (sin vaciar las de Windows ni OneDrive).
 - [x] Casillas y selector de apariencia con los colores del tema.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.

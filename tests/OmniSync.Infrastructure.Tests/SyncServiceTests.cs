@@ -33,6 +33,16 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
     public IEnumerable<string> Find(string originalPath) =>
         _recycled.TryGetValue(originalPath, out var copy) ? [copy] : [];
 
+    private readonly List<string> _deletedForGood = [];
+
+    public int Delete(string originalPath, FileContent? content)
+    {
+        _deletedForGood.Add(originalPath);
+        return 0;
+    }
+
+    void IRecycledFiles.DeleteEmptyFolder(string originalPath) => _deletedForGood.Add(originalPath);
+
     private void Recycle(string root, string path, string text)
     {
         var copy = _temp.Full("papelera/" + Guid.NewGuid().ToString("N"));
@@ -225,8 +235,13 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
         await _service.RestoreAsync(deleted, default);
         await _service.SyncAllAsync(default);
 
+        // El archivo actual no se mueve ni se renombra, ni aquí ni en OneDrive.
         Assert.Equal("nuevo", File.ReadAllText(Path.Combine(root, "a.txt")));
         Assert.Equal("viejo", File.ReadAllText(Path.Combine(root, "a (restaurado).txt")));
+        Assert.DoesNotContain(_cloud.Nodes.Values, n => n.Name.Contains("(1)", StringComparison.Ordinal));
+        Assert.Equal(
+            ["a (restaurado).txt", "a.txt"],
+            _cloud.Nodes.Values.Where(n => n.Name.StartsWith('a')).Select(n => n.Name).Order());
     }
 
     [Fact]
@@ -271,6 +286,65 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
         Assert.Equal(inRecycleBin, File.Exists(Path.Combine(root, "sub", "b.txt")));
         Assert.Equal(inRecycleBin ? [] : ["sub/", "sub/b.txt"], _service.Deletions.Select(d => d.Path).Order());
         Assert.Equal("uno", File.ReadAllText(Path.Combine(root, "sub", "a.txt")));
+    }
+
+    [Fact]
+    public async Task Emptying_the_trash_deletes_only_what_it_lists_and_never_something_in_use()
+    {
+        var root = await SyncedAsync(("a.txt", "uno"), ("b.txt", "dos"), ("queda.txt", "tres"));
+        File.Delete(Path.Combine(root, "a.txt"));
+        File.Delete(Path.Combine(root, "b.txt"));
+        await _service.SyncAllAsync(default);
+        var back = _service.Deletions.Single(d => d.Path == "b.txt");
+        await _cloud.RestoreAsync(back.RemoteId!, default); // Alguien lo restauró desde la web.
+        var gone = _service.Deletions.Single(d => d.Path == "a.txt").RemoteId!;
+
+        var result = await _service.EmptyTrashAsync(default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal((2, 0), (result.Removed, result.Failed));
+        Assert.False(_cloud.InBin(gone));
+        Assert.DoesNotContain(gone, _cloud.Nodes.Keys);
+        Assert.Equal([Path.Combine(root, "a.txt")], _deletedForGood);
+        Assert.Equal("dos", File.ReadAllText(Path.Combine(root, "b.txt")));
+        Assert.Equal("tres", File.ReadAllText(Path.Combine(root, "queda.txt")));
+        Assert.Empty(_service.Deletions);
+    }
+
+    [Fact]
+    public async Task Emptying_the_trash_removes_a_deleted_folder_with_what_it_had_and_downloads_nothing()
+    {
+        var root = await SyncedAsync(("sub/a.txt", "uno"), ("sub/b.txt", "dos"), ("queda.txt", "tres"));
+        Directory.Delete(Path.Combine(root, "sub"), recursive: true);
+        await _service.SyncAllAsync(default);
+        var before = _service.Activity.Count(a => a.Type == OperationType.Download);
+
+        var result = await _service.EmptyTrashAsync(default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal((3, 0), (result.Removed, result.Failed));
+        Assert.Empty(_service.Deletions);
+        Assert.Contains(_cloud.Nodes.Values, n => n.Name == "queda.txt");
+        Assert.DoesNotContain(_cloud.Nodes.Values, n => n.Name is "a.txt" or "b.txt");
+        Assert.DoesNotContain(_cloud.Nodes.Values, n => n.Name == "sub");
+        Assert.False(Directory.Exists(Path.Combine(root, "sub")));
+        Assert.Equal(before, _service.Activity.Count(a => a.Type == OperationType.Download));
+    }
+
+    [Fact]
+    public async Task Emptying_the_trash_gives_the_current_file_its_name_back()
+    {
+        var root = await SyncedAsync(("a.txt", "viejo"));
+        File.Delete(Path.Combine(root, "a.txt"));
+        await _service.SyncAllAsync(default);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "nuevo");
+        await _service.SyncAllAsync(default);
+
+        await _service.EmptyTrashAsync(default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal(["a.txt"], _cloud.Nodes.Values.Where(n => n.Name.StartsWith('a')).Select(n => n.Name));
+        Assert.Equal("nuevo", File.ReadAllText(Path.Combine(root, "a.txt")));
     }
 
     private async Task<string> SyncedAsync(params (string Path, string Text)[] files)

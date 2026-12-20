@@ -14,7 +14,8 @@ if (args is ["--probar-proteccion"])
     return SandboxCheck.Run();
 }
 
-var syncing = args is ["--sincronizar", _];
+var probing = args is ["--papelera", _];
+var syncing = probing || args is ["--sincronizar", _];
 if (syncing)
 {
     args = [args[1]];
@@ -58,7 +59,7 @@ catch (MsalUiRequiredException)
 
 if (syncing)
 {
-    return await LiveSync.RunAsync(async token =>
+    return await LiveSync.RunAsync(probing: probing, getToken: async token =>
         (await app.AcquireTokenSilent(scopes, login.Account).ExecuteAsync(token)).AccessToken);
 }
 

@@ -1,13 +1,24 @@
 using System.Security.Principal;
 using System.Text;
+using OmniSync.Core.Sync;
 
 namespace OmniSync.Infrastructure.Local;
 
-/// <summary>Lo que sigue en la papelera de este equipo. Solo se lee.</summary>
+/// <summary>Lo que sigue en la papelera de este equipo.</summary>
 public interface IRecycledFiles
 {
     /// <summary>Rutas donde está el contenido de lo que se borró desde <paramref name="originalPath"/>.</summary>
     IEnumerable<string> Find(string originalPath);
+
+    /// <summary>
+    /// Borra para siempre las copias de <paramref name="originalPath"/> idénticas a
+    /// <paramref name="content"/>. Lo que no coincide se queda.
+    /// </summary>
+    /// <returns>Cuántas copias quedan sin borrar.</returns>
+    int Delete(string originalPath, FileContent? content);
+
+    /// <summary>Retira la carpeta borrada si ya no guarda ningún archivo.</summary>
+    void DeleteEmptyFolder(string originalPath);
 }
 
 /// <summary>
@@ -65,6 +76,70 @@ public sealed class WindowsRecycledFiles(Func<string, string?>? binFolder = null
         }
 
         return found.OrderByDescending(f => f.When).Select(f => f.Path).ToList();
+    }
+
+    public int Delete(string originalPath, FileContent? content)
+    {
+        var kept = 0;
+        foreach (var path in Find(originalPath))
+        {
+            try
+            {
+                // Sin huella no se sabe si es la misma versión que la de la Papelera de la aplicación.
+                if (content is null || FileHasher.TryRead(path) != content)
+                {
+                    kept++;
+                    continue;
+                }
+
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+                var name = Path.GetFileName(path);
+                if (name.StartsWith("$R", StringComparison.Ordinal))
+                {
+                    File.Delete(Path.Combine(Path.GetDirectoryName(path)!, "$I" + name[2..]));
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                kept++;
+            }
+        }
+
+        return kept;
+    }
+
+    public void DeleteEmptyFolder(string originalPath)
+    {
+        ArgumentNullException.ThrowIfNull(originalPath);
+
+        var bin = _binFolder(originalPath);
+        if (bin is null || !Directory.Exists(bin))
+        {
+            return;
+        }
+
+        // Atravesar un enlace podría llevar fuera de la papelera.
+        var everything = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 };
+        try
+        {
+            foreach (var index in Directory.EnumerateFiles(bin, "$I*"))
+            {
+                var content = Path.Combine(bin, "$R" + Path.GetFileName(index)[2..]);
+                if (string.Equals(_origins.GetOrAdd(index, ReadOrigin), originalPath, StringComparison.OrdinalIgnoreCase)
+                    && Directory.Exists(content)
+                    && new DirectoryInfo(content).EnumerateFileSystemInfos("*", everything)
+                        .All(i => i is DirectoryInfo && !i.Attributes.HasFlag(FileAttributes.ReparsePoint)))
+                {
+                    Directory.Delete(content, recursive: true);
+                    File.Delete(index);
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Queda una carpeta vacía en la Papelera de Windows.
+        }
     }
 
     private static string? DefaultBin(string path)

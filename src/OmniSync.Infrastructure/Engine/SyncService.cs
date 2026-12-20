@@ -854,7 +854,10 @@ public sealed class SyncService(
     /// Null solo si no hay candado. Si está pero no se puede leer, falla: un error de lectura nunca
     /// se toma por «no hay candado», porque se crearía otro encima.
     /// </summary>
-    private async Task<AccessLock?> ReadAccessAsync(string personFolderId, CancellationToken cancellationToken)
+    private async Task<AccessLock?> ReadAccessAsync(string personFolderId, CancellationToken cancellationToken) =>
+        (await ReadAccessNodeAsync(personFolderId, cancellationToken))?.Lock;
+
+    private async Task<(AccessLock Lock, RemoteNode Node)?> ReadAccessNodeAsync(string personFolderId, CancellationToken cancellationToken)
     {
         var node = await cloud.FindChildAsync(personFolderId, AccessFile, cancellationToken);
         if (node is null)
@@ -870,7 +873,8 @@ public sealed class SyncService(
 
         using var memory = new MemoryStream();
         await cloud.DownloadAsync(node.Id, memory, cancellationToken);
-        return AccessLock.Parse(System.Text.Encoding.UTF8.GetString(memory.ToArray())) ?? throw new CloudException(Unreadable);
+        var read = AccessLock.Parse(System.Text.Encoding.UTF8.GetString(memory.ToArray())) ?? throw new CloudException(Unreadable);
+        return (read, node);
     }
 
     /// <summary>Si esa persona ya tiene contraseña. Falso si no existe o nunca la creó.</summary>
@@ -924,6 +928,29 @@ public sealed class SyncService(
         }
 
         Save(Config with { Person = person!.Name, PersonFolderId = person.Id });
+    }, cancellationToken);
+
+    /// <summary>Cambia la contraseña de la persona actual. Se sustituye el archivo solo si no cambió desde que se leyó.</summary>
+    public Task ChangePasswordAsync(string current, string next, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(next);
+        var personId = Config.PersonFolderId ?? throw new InvalidOperationException("Falta elegir la persona.");
+        var (access, node) = await ReadAccessNodeAsync(personId, cancellationToken)
+            ?? throw new InvalidOperationException("Esta persona todavía no tiene contraseña.");
+        if (!access.Verify(current))
+        {
+            await Task.Delay(WrongPasswordDelay, cancellationToken);
+            throw new InvalidOperationException("La contraseña actual no es correcta.");
+        }
+
+        if (AccessLock.Check(next) is { } weak)
+        {
+            throw new ArgumentException(weak, nameof(next));
+        }
+
+        using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(AccessLock.Create(next).ToJson()));
+        await cloud.UploadAsync(personId, AccessFile, content, node.ETag, null, cancellationToken);
     }, cancellationToken);
 
     private static readonly TimeSpan WrongPasswordDelay = TimeSpan.FromSeconds(1);

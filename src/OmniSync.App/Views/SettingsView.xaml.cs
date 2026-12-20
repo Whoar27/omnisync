@@ -8,6 +8,16 @@ public partial class SettingsView : UserControl
 {
     public SettingsView() => InitializeComponent();
 
+    private void OnChangePassword(object sender, RoutedEventArgs e)
+    {
+        var model = (MainViewModel)DataContext;
+        var window = Window.GetWindow(this);
+        if (PasswordDialog.Ask(window, model.ChangePasswordAsync))
+        {
+            Dialog.Inform(window, "Contraseña cambiada", "Desde ahora se pedirá la contraseña nueva al elegir tu nombre en un equipo.");
+        }
+    }
+
     private async void OnSignOut(object sender, RoutedEventArgs e)
     {
         if (!Dialog.Confirm(

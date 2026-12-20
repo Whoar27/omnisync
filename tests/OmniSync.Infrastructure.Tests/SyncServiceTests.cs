@@ -95,6 +95,37 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
     }
 
     [Fact]
+    public async Task Changing_the_password_replaces_the_lock_and_the_old_one_stops_working()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+
+        await _service.ChangePasswordAsync(Password, "una-clave-nueva", default);
+
+        await _service.SignOutAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SetPersonAsync("homero", Password, default));
+        await _service.SetPersonAsync("homero", "una-clave-nueva", default);
+        Assert.Single(_cloud.Nodes.Values, n => n.Name == SyncService.AccessFile);
+    }
+
+    [Fact]
+    public async Task A_wrong_current_password_or_a_weak_new_one_changes_nothing()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        var before = _cloud.Contents[AccessNode("homero")!.Id].ToArray();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ChangePasswordAsync("no-es-esta-clave", "una-clave-nueva", default));
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ChangePasswordAsync(Password, "corta", default));
+
+        Assert.Equal(before, _cloud.Contents[AccessNode("homero")!.Id]);
+    }
+
+    [Fact]
+    public async Task Changing_the_password_needs_a_person_who_already_entered()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ChangePasswordAsync(Password, "una-clave-nueva", default));
+    }
+
+    [Fact]
     public async Task A_weak_password_creates_nothing_in_the_cloud()
     {
         await Assert.ThrowsAsync<ArgumentException>(() => _service.SetPersonAsync("homero", "corta", default));

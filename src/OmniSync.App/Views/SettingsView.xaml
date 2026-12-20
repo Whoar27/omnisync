@@ -49,6 +49,18 @@
                     </StackPanel>
                 </Border>
 
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Contraseña" />
+                <Border Style="{StaticResource Card}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Cambiar contraseña…" Click="OnChangePassword" VerticalAlignment="Center" />
+                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Body}" Text="Contraseña de tu carpeta" />
+                            <TextBlock Style="{StaticResource Muted}"
+                                       Text="Se pide al elegir tu nombre en un equipo." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Sesión" />
                 <Border Style="{StaticResource Card}">
                     <DockPanel>

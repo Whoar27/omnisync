@@ -135,6 +135,12 @@ internal static class Screenshots
         Write(dialog, Path.Combine(folder, "9-Dialogo.png"));
         dialog.Close();
 
+        var password = new PasswordDialog(window, (_, _) => Task.FromResult<string?>("La contraseña actual no es correcta."));
+        password.Show();
+        password.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Write(password, Path.Combine(folder, "9-Contrasena.png"));
+        password.Close();
+
         model.Section = Section.Trash;
         model.OpenTrash(model.Trash.First(r => r.IsFolder));
         Capture("8-Papelera-dentro");

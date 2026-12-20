@@ -476,6 +476,21 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         await SyncAsync();
     }
 
+    /// <returns>El motivo si no se pudo cambiar; null si se cambió.</returns>
+    public async Task<string?> ChangePasswordAsync(string current, string next)
+    {
+        try
+        {
+            await service!.ChangePasswordAsync(current, next, CancellationToken.None);
+            return null;
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or CloudException
+            or System.Net.Http.HttpRequestException or OperationCanceledException)
+        {
+            return error.Message;
+        }
+    }
+
     public void BackToPeople()
     {
         Error = "";

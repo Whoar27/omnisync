@@ -93,3 +93,5 @@ no debe causar daño.
 | Dos equipos crean la contraseña del mismo nombre a la vez | Gana el primero; el otro se compara con el que ya está |
 | Contraseña floja al crear | No se crea nada en la nube |
 | El archivo del candado en la carpeta de la persona | No es una persona ni forma parte de ninguna carpeta sincronizada; la sincronización no lo toca |
+| Cambiar la contraseña con la actual mal, o la nueva floja | No se cambia nada |
+| Cambiar la contraseña y el archivo cambió en otro equipo mientras tanto | Se rechaza (versión distinta); no se pisa |

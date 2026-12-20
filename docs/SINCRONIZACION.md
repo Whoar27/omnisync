@@ -48,7 +48,7 @@ no debe causar daño.
 
 | Momento del apagón o cancelación | Resultado esperado |
 |---|---|
-| Descargando | El archivo original intacto; queda un temporal que se reanuda o elimina |
+| Descargando | El archivo original intacto; queda un temporal que se continúa y se verifica entero |
 | Entre reemplazar y anotar | Al arrancar, el contenido coincide con la nube: se actualiza la base |
 | Subiendo por fragmentos | Se pregunta al servidor qué recibió y se reanuda; si caducó, se reinicia |
 | Después de subir, antes de anotar | Se compara el hash: no se duplica |

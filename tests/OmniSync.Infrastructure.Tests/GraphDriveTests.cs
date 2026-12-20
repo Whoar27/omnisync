@@ -206,4 +206,38 @@ public sealed class GraphDriveTests
         Assert.Equal(alive ? 1 : 2, handler.Requests.Count(r => r.Method == HttpMethod.Put));
         Assert.Equal(alive ? [] : ["https://subidas.example/nueva"], sessions);
     }
+
+    [Theory]
+    [InlineData(true, "abcdef")]
+    [InlineData(false, "abcdef")]
+    public async Task A_download_asks_only_for_the_rest_and_starts_over_if_it_gets_everything(bool partial, string expected)
+    {
+        var (drive, handler) = Create(r =>
+        {
+            if (r.Url.StartsWith(Api, StringComparison.Ordinal))
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Redirect);
+                redirect.Headers.Location = new Uri("https://descargas.example/x");
+                return redirect;
+            }
+
+            var response = new HttpResponseMessage(partial ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
+            {
+                Content = new StringContent(partial ? "def" : "abcdef"),
+            };
+            if (partial)
+            {
+                response.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(3, 5, 6);
+            }
+
+            return response;
+        });
+        using var destination = new MemoryStream();
+        destination.Write("abc"u8);
+
+        await drive.DownloadAsync("1", destination, default);
+
+        Assert.Equal(expected, Encoding.UTF8.GetString(destination.ToArray()));
+        Assert.Equal(2, handler.Requests.Count);
+    }
 }

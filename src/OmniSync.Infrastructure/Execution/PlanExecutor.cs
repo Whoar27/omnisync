@@ -22,7 +22,6 @@ public sealed class PlanExecutor(
     Action<SyncOperation, bool>? progress = null,
     Action<SyncOperation, int>? percent = null)
 {
-    private const string PartSuffix = ".omnisync-part";
     private const string OldSuffix = ".omnisync-old";
 
     // Por debajo de esto termina antes de que dé tiempo a leer un porcentaje.
@@ -73,8 +72,8 @@ public sealed class PlanExecutor(
     }
 
     /// <summary>
-    /// Borra descargas a medias (la nube las tiene completas) y devuelve a la vista cualquier versión
-    /// local apartada que no haya llegado a comprobarse.
+    /// Devuelve a la vista cualquier versión local apartada que no haya llegado a comprobarse. Las
+    /// descargas a medias se quedan para continuarlas.
     /// </summary>
     private void CleanUp(long journal, SyncOperation operation)
     {
@@ -88,8 +87,6 @@ public sealed class PlanExecutor(
         {
             return;
         }
-
-        File.Delete(Temporary(target, journal, PartSuffix));
 
         var old = Temporary(target, journal, OldSuffix);
         if (File.Exists(old))
@@ -163,7 +160,7 @@ public sealed class PlanExecutor(
             case OperationType.Download:
             {
                 var full = Full(op.Path);
-                var part = await DownloadAsync(journal, op, full, token);
+                var part = await DownloadAsync(op, full, token);
                 Replace(journal, part, full, op.Local?.Content);
                 Confirm(journal, op, new BaseItem(op.Path, ItemKind.File, op.Remote!.RemoteId, FileIdentity.TryGet(full), op.Remote.Content));
                 break;
@@ -173,7 +170,7 @@ public sealed class PlanExecutor(
             {
                 var full = Full(op.Path);
                 var copy = Full(op.NewPath!);
-                var part = await DownloadAsync(journal, op, full, token);
+                var part = await DownloadAsync(op, full, token);
                 Require(FileHasher.TryRead(full) == op.Local!.Content, "El archivo cambió desde que se planificó.");
                 File.Move(full, copy);
                 File.Move(part, full);
@@ -269,17 +266,46 @@ public sealed class PlanExecutor(
     private void Confirm(long journal, SyncOperation op, BaseItem? saved, RemoteNode? remote = null) =>
         store.Complete(journal, pair.Id, op.Base?.Path, saved, remote);
 
-    private async Task<string> DownloadAsync(long journal, SyncOperation op, string target, CancellationToken token)
+    private async Task<string> DownloadAsync(SyncOperation op, string target, CancellationToken token)
     {
-        var part = Temporary(target, journal, PartSuffix);
-        await using (var stream = new FileStream(part, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        var expected = op.Remote!.Content
+            ?? throw new ChangedException("La nube todavía no da la huella de ese archivo.");
+        var part = PartialDownload.PathFor(target, expected);
+        PartialDownload.RemoveOtherVersions(target, part);
+
+        var complete = false;
+        await using (var stream = new FileStream(part, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
-            var report = Percent(op, op.Remote!.Content?.Size ?? 0);
-            await cloud.DownloadAsync(
-                op.Remote.RemoteId, report is null ? stream : new ProgressStream(stream, report), token);
+            // Se continúa desde lo que ya hay; si sobra, no es de fiar.
+            if (stream.Length > expected.Size)
+            {
+                stream.SetLength(0);
+            }
+
+            stream.Position = stream.Length;
+            if (stream.Position < expected.Size || expected.Size == 0)
+            {
+                var report = Percent(op, expected.Size);
+                await cloud.DownloadAsync(
+                    op.Remote.RemoteId, report is null ? stream : new ProgressStream(stream, report), token);
+            }
+
             stream.Flush(flushToDisk: true);
             stream.Position = 0;
-            Require(Hash(stream) == op.Remote.Content, "La descarga llegó incompleta o distinta.");
+
+            // Se comprueba el archivo entero, no solo el último tramo.
+            complete = Hash(stream) == expected;
+        }
+
+        if (!complete)
+        {
+            // Lo que llegó de menos se conserva para continuar; lo que está mal se descarta.
+            if (new FileInfo(part).Length >= expected.Size)
+            {
+                File.Delete(part);
+            }
+
+            throw new ChangedException("La descarga llegó incompleta o distinta.");
         }
 
         return part;

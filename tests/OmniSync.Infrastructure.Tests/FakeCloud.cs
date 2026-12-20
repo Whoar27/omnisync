@@ -114,6 +114,9 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
         return Task.FromResult(Add(parentId, name));
     }
 
+    /// <summary>Desde dónde se pidió la última descarga.</summary>
+    public long ResumedAt { get; private set; }
+
     /// <summary>La próxima subida abre una sesión y se corta.</summary>
     public bool CutUpload { get; set; }
 
@@ -147,9 +150,12 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
     public async Task DownloadAsync(string id, Stream destination, CancellationToken cancellationToken)
     {
         var bytes = Contents[id];
-        await destination.WriteAsync(bytes.AsMemory(0, bytes.Length / 2), cancellationToken);
+        ResumedAt = destination.Position;
+        var from = (int)destination.Position;
+        var middle = Math.Max(from, bytes.Length / 2);
+        await destination.WriteAsync(bytes.AsMemory(from, middle - from), cancellationToken);
         DuringDownload?.Invoke();
-        await destination.WriteAsync(bytes.AsMemory(bytes.Length / 2), cancellationToken);
+        await destination.WriteAsync(bytes.AsMemory(middle), cancellationToken);
     }
 
     public Task<RemoteNode> MoveAsync(string id, string newParentId, string newName, string? eTag, CancellationToken cancellationToken)

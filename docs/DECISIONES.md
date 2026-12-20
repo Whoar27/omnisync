@@ -49,3 +49,5 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     archivo) y se reanuda únicamente con el mismo contenido, destino y versión reemplazada.
 19. **Apariencia «Como Windows» por defecto**, con claro y oscuro a elegir. El menú del icono junto al
     reloj y los cuadros de confirmación usan el aspecto de Windows.
+20. **El temporal de una descarga se nombra por el contenido esperado** y se conserva al
+    interrumpirse. Se borra si cambia la versión, si está mal o, sin nada pendiente, al abrir la app.

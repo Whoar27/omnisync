@@ -63,6 +63,7 @@ public sealed class PowerCutTests : IDisposable
         var result = await _rig.Runner().RunAsync();
 
         Assert.Empty(result.Skipped);
+        Assert.Equal(Encoding.UTF8.GetByteCount("versión nueva de la nube") / 2, _rig.Cloud.ResumedAt);
         Assert.Equal(["a.txt=versión nueva de la nube"], _rig.LocalState());
         Assert.Empty(_rig.Store.Pending("par"));
     }

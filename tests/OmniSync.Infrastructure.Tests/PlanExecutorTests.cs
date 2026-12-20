@@ -123,7 +123,9 @@ internal sealed class Rig : IDisposable, IRecycleBin
         Assert.Fail("No termina de sincronizar.");
     }
 
+    /// <summary>Lo que ve el usuario: sin las descargas a medias, que se comprueban aparte.</summary>
     public string[] LocalState() => Directory.EnumerateFileSystemEntries(Root, "*", SearchOption.AllDirectories)
+        .Where(p => !p.EndsWith(".omnisync-part", StringComparison.Ordinal))
         .Select(p => Path.GetRelativePath(Root, p).Replace('\\', '/') + (File.Exists(p) ? "=" + File.ReadAllText(p) : "/"))
         .Order(StringComparer.Ordinal)
         .ToArray();
@@ -169,6 +171,40 @@ public sealed class PlanExecutorTests : IDisposable
 
         Assert.Equal(changed ? null : "https://subidas.example/sesion", rig.Cloud.ResumedFrom);
         Assert.Single(rig.Cloud.Nodes);
+    }
+
+    [Theory]
+    [InlineData("0123")]
+    [InlineData("XXXX")]
+    public async Task A_partial_download_is_continued_and_a_damaged_one_is_redone(string already)
+    {
+        using var rig = new Rig();
+        rig.CloudFile("a.txt", "0123456789");
+        var part = PartialDownload.PathFor(rig.Full("a.txt"), FakeCloud.Describe("0123456789"u8.ToArray()));
+        File.WriteAllText(part, already);
+
+        // Si lo que había estaba mal, el primer intento lo descarta y el siguiente lo baja entero.
+        var first = await rig.Executor.ExecuteAsync(rig.Plan());
+        Assert.Equal(already == "0123" ? 0 : 1, first.Skipped.Count);
+        await rig.Sync();
+
+        Assert.Equal("0123456789", rig.Read("a.txt"));
+        Assert.False(File.Exists(part));
+        Assert.Equal(already == "0123" ? 4 : 0, rig.Cloud.ResumedAt);
+    }
+
+    [Fact]
+    public void Only_our_abandoned_temporaries_are_removed()
+    {
+        using var rig = new Rig();
+        rig.Write("sub/a.txt.0123456789ABCDEF.omnisync-part", "x");
+        rig.Write("b.txt.12.omnisync-part", "x");
+        rig.Write("mio.omnisync-part", "x");
+
+        PartialDownload.RemoveLeftovers(rig.Root);
+
+        Assert.Equal("mio.omnisync-part", Path.GetFileName(Assert.Single(
+            Directory.GetFiles(rig.Root, "*", SearchOption.AllDirectories))));
     }
 
     [Fact]
@@ -273,7 +309,7 @@ public sealed class PlanExecutorTests : IDisposable
     }
 
     [Fact]
-    public async Task A_cancelled_download_leaves_the_old_file_and_is_cleaned_on_start()
+    public async Task A_cancelled_download_leaves_the_old_file_and_is_continued_later()
     {
         var file = _rig.CloudFile("a.txt", "base");
         await _rig.Sync();
@@ -287,10 +323,13 @@ public sealed class PlanExecutorTests : IDisposable
         Assert.Single(_rig.Store.Pending("par"));
         _rig.Executor.Recover();
         Assert.Equal(["a.txt=base"], _rig.LocalState());
+        Assert.Single(Directory.GetFiles(_rig.Root, "*.omnisync-part"));
         Assert.Empty(_rig.Store.Pending("par"));
 
         _rig.Cloud.DuringDownload = null;
         await _rig.Sync();
+        Assert.NotEqual(0, _rig.Cloud.ResumedAt);
+        Assert.Empty(Directory.GetFiles(_rig.Root, "*.omnisync-part"));
         Assert.Equal("versión nueva", _rig.Read("a.txt"));
     }
 

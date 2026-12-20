@@ -50,6 +50,7 @@ public sealed class SyncService(
     private readonly Dictionary<string, IReadOnlyList<string>> _heldIds = [];
     private readonly Dictionary<string, HashSet<string>> _approved = [];
     private readonly Lock _statusLock = new();
+    private readonly HashSet<string> _swept = [];
 
     // Por carpeta: rutas sincronizadas. Las carpetas van sin datos.
     private readonly Dictionary<string, Dictionary<string, SyncedFile?>> _synced = [];
@@ -319,6 +320,13 @@ public sealed class SyncService(
             // El escaneo y la base son síncronos: fuera del hilo de la interfaz.
             var result = await Task.Run(() => runner.RunAsync(approved, cancellationToken), cancellationToken);
             RememberSynced(folder.Id);
+
+            // Sin nada pendiente, cualquier temporal que quede es de algo que ya no se va a descargar.
+            if (result.Plan.Status == PlanStatus.Ready && result.Skipped.Count == 0 && !_swept.Contains(folder.Id))
+            {
+                PartialDownload.RemoveLeftovers(folder.LocalPath);
+                _swept.Add(folder.Id);
+            }
             var summary = Summarize(done);
             var lastChange = done.Count > 0
                 ? $"{summary} a las {DateTime.Now.ToString("t", CultureInfo.CurrentCulture)}"

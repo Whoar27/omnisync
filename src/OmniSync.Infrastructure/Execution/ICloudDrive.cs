@@ -62,6 +62,10 @@ public interface ICloudDrive
     Task<RemoteNode> UploadAsync(
         string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Escribe desde la posición actual del destino: lo anterior ya se descargó. Si no se puede pedir
+    /// solo el resto, vacía el destino y lo escribe entero.
+    /// </summary>
     Task DownloadAsync(string id, Stream destination, CancellationToken cancellationToken);
 
     Task<RemoteNode> MoveAsync(string id, string newParentId, string newName, string? eTag, CancellationToken cancellationToken);

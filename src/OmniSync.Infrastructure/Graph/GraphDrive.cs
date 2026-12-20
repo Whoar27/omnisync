@@ -176,10 +176,29 @@ public sealed class GraphDrive(
 
         try
         {
-            using var response = await http.GetAsync(location, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            var from = destination.CanSeek ? destination.Position : 0;
+            using var request = new HttpRequestMessage(HttpMethod.Get, location);
+            if (from > 0)
+            {
+                request.Headers.Range = new RangeHeaderValue(from, null);
+            }
+
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 throw new CloudException($"La descarga falló ({(int)response.StatusCode}).");
+            }
+
+            // Si no llega justo el tramo pedido, se empieza de cero.
+            if (from > 0 && (response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange?.From != from))
+            {
+                if (response.StatusCode == HttpStatusCode.PartialContent)
+                {
+                    throw new CloudException("La descarga llegó por un tramo distinto del pedido.");
+                }
+
+                destination.SetLength(0);
+                destination.Position = 0;
             }
 
             await response.Content.CopyToAsync(destination, cancellationToken);

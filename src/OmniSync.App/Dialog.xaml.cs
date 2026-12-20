@@ -1,0 +1,45 @@
+using System.Windows;
+
+namespace OmniSync.App;
+
+/// <summary>Preguntas y avisos con el aspecto y los colores de la aplicación.</summary>
+public partial class Dialog : Window
+{
+    internal Dialog(Window? owner, string title, string message, string accept, bool cancellable)
+    {
+        InitializeComponent();
+        Title = "OmniSync";
+        Heading.Text = title;
+        Message.Text = message;
+        AcceptButton.Content = accept;
+
+        if (owner is { IsVisible: true })
+        {
+            Owner = owner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        // En una pregunta, Intro por descuido no confirma: el foco empieza en Cancelar.
+        if (cancellable)
+        {
+            Loaded += (_, _) => CancelButton.Focus();
+        }
+        else
+        {
+            CancelButton.Visibility = Visibility.Collapsed;
+            AcceptButton.IsDefault = AcceptButton.IsCancel = true;
+        }
+    }
+
+    public static bool Confirm(Window? owner, string title, string message, string accept) =>
+        new Dialog(owner, title, message, accept, cancellable: true).ShowDialog() == true;
+
+    public static void Inform(Window? owner, string title, string message) =>
+        new Dialog(owner, title, message, "Entendido", cancellable: false).ShowDialog();
+
+    private void OnAccept(object sender, RoutedEventArgs e) => DialogResult = true;
+}

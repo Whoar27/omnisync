@@ -109,6 +109,15 @@ internal static class Screenshots
             sample.Delete(recursive: true);
         }
 
+        var dialog = new Dialog(
+            window, "Enviar a la Papelera",
+            "«notas.txt» irá a la Papelera de reciclaje de este equipo. Al sincronizar, la copia de OneDrive irá a la papelera de OneDrive.",
+            "Enviar", cancellable: true);
+        dialog.Show();
+        dialog.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Write(dialog, Path.Combine(folder, "9-Dialogo.png"));
+        dialog.Close();
+
         ThemeManager.Apply(AppTheme.Dark);
         foreach (var section in Enum.GetValues<Section>())
         {

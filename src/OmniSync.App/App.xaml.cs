@@ -69,7 +69,7 @@ public partial class App : Application, IDisposable
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            MessageBox.Show(error.Message, "OmniSync no pudo iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
+            Dialog.Inform(null, "OmniSync no pudo iniciar", error.Message);
             Shutdown();
             return;
         }

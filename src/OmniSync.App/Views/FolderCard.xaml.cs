@@ -18,14 +18,11 @@ public partial class FolderCard : UserControl
 
     private async void OnRemove(object sender, RoutedEventArgs e)
     {
-        var answer = MessageBox.Show(
+        if (Dialog.Confirm(
             Window.GetWindow(this),
-            "La carpeta dejará de sincronizarse. No se borra ningún archivo, ni en este equipo ni en OneDrive.",
             "Quitar carpeta",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Question,
-            MessageBoxResult.Cancel);
-        if (answer == MessageBoxResult.OK)
+            "La carpeta dejará de sincronizarse. No se borra ningún archivo, ni en este equipo ni en OneDrive.",
+            "Quitar"))
         {
             await Model.RemoveAsync(Id);
         }

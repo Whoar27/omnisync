@@ -14,7 +14,7 @@ internal static class Shell
         }
         catch (Exception error) when (error is Win32Exception or System.IO.FileNotFoundException)
         {
-            System.Windows.MessageBox.Show(error.Message, "No se pudo abrir");
+            Dialog.Inform(null, "No se pudo abrir", error.Message);
         }
     }
 }

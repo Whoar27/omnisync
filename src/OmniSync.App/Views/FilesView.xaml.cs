@@ -44,21 +44,17 @@ public partial class FilesView : UserControl
     private void Delete(FileEntry entry)
     {
         var what = entry.IsFolder ? $"La carpeta «{entry.Name}» y todo su contenido irán" : $"«{entry.Name}» irá";
-        var answer = MessageBox.Show(
+        var confirmed = Dialog.Confirm(
             Window.GetWindow(this),
-            what + " a la Papelera de reciclaje de este equipo. Al sincronizar, la copia de OneDrive irá a la papelera de OneDrive.",
             "Enviar a la Papelera",
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Question,
-            MessageBoxResult.Cancel);
-        if (answer == MessageBoxResult.OK && !Browser.Delete(entry))
+            what + " a la Papelera de reciclaje de este equipo. Al sincronizar, la copia de OneDrive irá a la papelera de OneDrive.",
+            "Enviar");
+        if (confirmed && !Browser.Delete(entry))
         {
-            MessageBox.Show(
+            Dialog.Inform(
                 Window.GetWindow(this),
-                "No se pudo enviar a la Papelera: puede estar en uso, o la papelera está desactivada o no tiene sitio. No se ha borrado.",
-                "Enviar a la Papelera",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                "No se ha borrado",
+                "No se pudo enviar a la Papelera: puede estar en uso, o la papelera está desactivada o no tiene sitio.");
         }
     }
 

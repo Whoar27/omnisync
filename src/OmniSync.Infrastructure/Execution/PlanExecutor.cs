@@ -1,0 +1,346 @@
+using OmniSync.Core.Sync;
+using OmniSync.Infrastructure.Data;
+using OmniSync.Infrastructure.Local;
+
+namespace OmniSync.Infrastructure.Execution;
+
+public sealed record SyncPairContext(string Id, string LocalRoot, string RemoteRootId);
+
+public sealed record ExecutionResult(int Done, IReadOnlyList<SyncIssue> Skipped);
+
+/// <summary>
+/// Lleva a cabo un plan. Cada operación se anota antes de empezar, vuelve a comprobar que todo siga
+/// como se vio al planificar y solo cambia la base cuando terminó bien.
+/// </summary>
+public sealed class PlanExecutor(SyncStore store, ICloudDrive cloud, IRecycleBin recycleBin, SyncPairContext pair)
+{
+    private const string PartSuffix = ".omnisync-part";
+    private const string OldSuffix = ".omnisync-old";
+
+    private sealed class ChangedException(string message) : Exception(message);
+
+    public async Task<ExecutionResult> ExecuteAsync(SyncPlan plan, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var (_, remote) = store.GetRemoteItems(pair.Id, pair.RemoteRootId);
+        var ids = remote.ToDictionary(i => i.Path, i => i.RemoteId, StringComparer.OrdinalIgnoreCase);
+        var skipped = new List<SyncIssue>();
+        var done = 0;
+
+        foreach (var operation in plan.Operations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var journal = store.Begin(pair.Id, operation);
+            try
+            {
+                await RunAsync(journal, operation, ids, cancellationToken);
+                done++;
+            }
+            catch (Exception error) when (error is ChangedException or CloudException or IOException or UnauthorizedAccessException)
+            {
+                // Los temporales propios se limpian; la siguiente ronda vuelve a decidir.
+                CleanUp(journal, operation);
+                store.Abandon(journal);
+                skipped.Add(new SyncIssue(operation.Path, error.Message));
+            }
+        }
+
+        return new ExecutionResult(done, skipped);
+    }
+
+    /// <summary>Se llama al arrancar, antes de planificar.</summary>
+    public void Recover()
+    {
+        foreach (var pending in store.Pending(pair.Id))
+        {
+            CleanUp(pending.Id, new SyncOperation(pending.Type, pending.Path, pending.NewPath));
+            store.Abandon(pending.Id);
+        }
+    }
+
+    /// <summary>
+    /// Borra descargas a medias (la nube las tiene completas) y devuelve a la vista cualquier versión
+    /// local apartada que no haya llegado a comprobarse.
+    /// </summary>
+    private void CleanUp(long journal, SyncOperation operation)
+    {
+        if (operation.Type is not (OperationType.Download or OperationType.KeepBoth))
+        {
+            return;
+        }
+
+        var target = Full(operation.Path);
+        if (!Directory.Exists(Path.GetDirectoryName(target)))
+        {
+            return;
+        }
+
+        File.Delete(Temporary(target, journal, PartSuffix));
+
+        var old = Temporary(target, journal, OldSuffix);
+        if (File.Exists(old))
+        {
+            File.Move(old, Path.Exists(target) ? FreeName(target, "recuperado") : target);
+        }
+    }
+
+    private async Task RunAsync(long journal, SyncOperation op, Dictionary<string, string> ids, CancellationToken token)
+    {
+        switch (op.Type)
+        {
+            case OperationType.CreateLocalFolder:
+            {
+                var full = Full(op.Path);
+                Require(!File.Exists(full), "Ahora hay un archivo con ese nombre.");
+                Directory.CreateDirectory(full);
+                Confirm(journal, op, new BaseItem(op.Path, ItemKind.Folder, op.Remote!.RemoteId, FileIdentity.TryGet(full)));
+                break;
+            }
+
+            case OperationType.CreateRemoteFolder:
+            {
+                var full = Full(op.Path);
+                Require(Directory.Exists(full), "La carpeta local ya no existe.");
+                var node = await cloud.CreateFolderAsync(ParentId(op.Path, ids), Name(op.Path), token);
+                ids[op.Path] = node.Id;
+                Confirm(journal, op, new BaseItem(op.Path, ItemKind.Folder, node.Id, FileIdentity.TryGet(full)), node);
+                break;
+            }
+
+            case OperationType.Upload:
+            {
+                var full = Full(op.Path);
+                RemoteNode node;
+
+                // Mientras está abierto así, nadie puede escribir en él.
+                await using (var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    Require(Hash(stream) == op.Local!.Content, "El archivo cambió desde que se planificó.");
+                    stream.Position = 0;
+                    node = await cloud.UploadAsync(ParentId(op.Path, ids), Name(op.Path), stream, op.Remote?.ETag, token);
+                }
+
+                Require(node.Content == op.Local.Content, "La nube no recibió el mismo contenido.");
+                ids[op.Path] = node.Id;
+                Confirm(journal, op, new BaseItem(op.Path, ItemKind.File, node.Id, FileIdentity.TryGet(full), node.Content), node);
+                break;
+            }
+
+            case OperationType.Download:
+            {
+                var full = Full(op.Path);
+                var part = await DownloadAsync(journal, op, full, token);
+                Replace(journal, part, full, op.Local?.Content);
+                Confirm(journal, op, new BaseItem(op.Path, ItemKind.File, op.Remote!.RemoteId, FileIdentity.TryGet(full), op.Remote.Content));
+                break;
+            }
+
+            case OperationType.KeepBoth:
+            {
+                var full = Full(op.Path);
+                var copy = Full(op.NewPath!);
+                var part = await DownloadAsync(journal, op, full, token);
+                Require(FileHasher.TryRead(full) == op.Local!.Content, "El archivo cambió desde que se planificó.");
+                File.Move(full, copy);
+                File.Move(part, full);
+                Confirm(journal, op, new BaseItem(op.Path, ItemKind.File, op.Remote!.RemoteId, FileIdentity.TryGet(full), op.Remote.Content));
+                break;
+            }
+
+            case OperationType.MoveLocal:
+            {
+                var (from, to) = (Full(op.Path), Full(op.NewPath!));
+                Require(string.Equals(from, to, StringComparison.OrdinalIgnoreCase) || !Path.Exists(to), "El destino ya está ocupado.");
+                if (Directory.Exists(from))
+                {
+                    MoveFolder(from, to);
+                }
+                else
+                {
+                    File.Move(from, to);
+                }
+
+                if (op.Base is null)
+                {
+                    store.Abandon(journal);
+                }
+                else
+                {
+                    store.CompleteMove(journal, pair.Id, op.Base.Path, op.NewPath!);
+                }
+
+                break;
+            }
+
+            case OperationType.MoveRemote:
+            {
+                var node = await cloud.MoveAsync(
+                    op.Remote!.RemoteId, ParentId(op.NewPath!, ids), Name(op.NewPath!), op.Remote.ETag, token);
+                ids.Remove(op.Path);
+                ids[op.NewPath!] = node.Id;
+                store.CompleteMove(journal, pair.Id, op.Base!.Path, op.NewPath!, node);
+                break;
+            }
+
+            case OperationType.RecycleLocal:
+            {
+                var full = Full(op.Path);
+                if (op.Base!.Kind == ItemKind.Folder)
+                {
+                    Require(
+                        Directory.EnumerateFileSystemEntries(full).All(e => SyncPlanner.IsIgnoredName(Path.GetFileName(e))),
+                        "La carpeta ya no está vacía.");
+                }
+                else
+                {
+                    Require(FileHasher.TryRead(full) == op.Local!.Content, "El archivo cambió desde que se planificó.");
+                }
+
+                Require(recycleBin.TryRecycle(full), "No se pudo enviar a la Papelera de reciclaje.");
+                Confirm(journal, op, null);
+                break;
+            }
+
+            case OperationType.RecycleRemote:
+            {
+                Require(!Path.Exists(Full(op.Base!.Path)), "Volvió a aparecer en el equipo.");
+                if (op.Base.Kind == ItemKind.Folder)
+                {
+                    Require(!await cloud.HasChildrenAsync(op.Remote!.RemoteId, token), "La carpeta en la nube ya no está vacía.");
+                }
+
+                await cloud.RecycleAsync(op.Remote!.RemoteId, op.Remote.ETag, token);
+                store.Complete(journal, pair.Id, op.Base.Path, null, remoteRemovedId: op.Remote.RemoteId);
+                break;
+            }
+
+            case OperationType.RecordBase:
+                Confirm(journal, op, new BaseItem(
+                    op.Path, op.Local!.Kind, op.Remote!.RemoteId, op.Local.LocalId, op.Local.Content));
+                break;
+
+            case OperationType.UpdateBasePath:
+                Confirm(journal, op, op.Base! with { Path = op.NewPath! });
+                break;
+
+            case OperationType.ForgetBase:
+                Confirm(journal, op, null);
+                break;
+
+            default:
+                throw new InvalidOperationException($"Operación desconocida: {op.Type}");
+        }
+    }
+
+    private void Confirm(long journal, SyncOperation op, BaseItem? saved, RemoteNode? remote = null) =>
+        store.Complete(journal, pair.Id, op.Base?.Path, saved, remote);
+
+    private async Task<string> DownloadAsync(long journal, SyncOperation op, string target, CancellationToken token)
+    {
+        var part = Temporary(target, journal, PartSuffix);
+        await using (var stream = new FileStream(part, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            await cloud.DownloadAsync(op.Remote!.RemoteId, stream, token);
+            stream.Flush(flushToDisk: true);
+            stream.Position = 0;
+            Require(Hash(stream) == op.Remote.Content, "La descarga llegó incompleta o distinta.");
+        }
+
+        return part;
+    }
+
+    /// <summary>
+    /// Sustituye el archivo de una vez. La versión anterior va a la papelera; si alguien la cambió en
+    /// el último instante o no hay papelera, se queda junto al archivo.
+    /// </summary>
+    private void Replace(long journal, string part, string target, FileContent? expected)
+    {
+        if (expected is null)
+        {
+            File.Move(part, target); // Falla si apareció algo con ese nombre.
+            return;
+        }
+
+        Require(FileHasher.TryRead(target) == expected, "El archivo cambió desde que se planificó.");
+        var old = Temporary(target, journal, OldSuffix);
+        File.Replace(part, target, old);
+
+        var unchanged = FileHasher.TryRead(old) == expected;
+
+        // Con un nombre reconocible, para poder restaurarla desde la papelera.
+        var kept = FreeName(target, unchanged ? "anterior" : "recuperado");
+        File.Move(old, kept);
+        if (unchanged)
+        {
+            recycleBin.TryRecycle(kept); // Si falla, la copia se conserva y se sincroniza.
+        }
+    }
+
+    private static void MoveFolder(string from, string to)
+    {
+        if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+        {
+            Directory.Move(from, to);
+            return;
+        }
+
+        // Windows no permite cambiar solo las mayúsculas de una carpeta en un paso.
+        var middle = from + "." + Guid.NewGuid().ToString("N");
+        Directory.Move(from, middle);
+        Directory.Move(middle, to);
+    }
+
+    private static string Temporary(string target, long journal, string suffix) => $"{target}.{journal}{suffix}";
+
+    private static string FreeName(string target, string label)
+    {
+        var folder = Path.GetDirectoryName(target)!;
+        var (stem, extension) = (Path.GetFileNameWithoutExtension(target), Path.GetExtension(target));
+        var candidate = Path.Combine(folder, $"{stem}-{label}{extension}");
+        for (var number = 2; Path.Exists(candidate); number++)
+        {
+            candidate = Path.Combine(folder, $"{stem}-{label}-{number}{extension}");
+        }
+
+        return candidate;
+    }
+
+    private static FileContent Hash(Stream stream)
+    {
+        using var hash = new QuickXorHash();
+        var value = Convert.ToBase64String(hash.ComputeHash(stream));
+        return new FileContent(stream.Length, value);
+    }
+
+    private static void Require(bool condition, string reason)
+    {
+        if (!condition)
+        {
+            throw new ChangedException(reason);
+        }
+    }
+
+    private string Full(string relative)
+    {
+        var root = Path.GetFullPath(pair.LocalRoot);
+        var full = Path.GetFullPath(Path.Combine(root, relative));
+        Require(full.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase),
+            "La ruta sale de la carpeta sincronizada.");
+        return full;
+    }
+
+    private static string Name(string path) => path[(path.LastIndexOf('/') + 1)..];
+
+    private string ParentId(string path, Dictionary<string, string> ids)
+    {
+        var slash = path.LastIndexOf('/');
+        if (slash < 0)
+        {
+            return pair.RemoteRootId;
+        }
+
+        Require(ids.TryGetValue(path[..slash], out var id), "Aún no existe la carpeta de destino en la nube.");
+        return id!;
+    }
+}

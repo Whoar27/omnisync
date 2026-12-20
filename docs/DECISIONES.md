@@ -25,3 +25,6 @@ una carpeta compartida entre cuentas personales; probablemente exija `Files.Read
 
 **Alternativa si falla:** todos con la misma cuenta. Es simple, pero **no hay privacidad**: cualquiera
 puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al dueño.
+
+10. **La versión local reemplazada va a la Papelera de Windows.** Aunque OneDrive guarde historial,
+    la regla 1 no admite excepciones. Sin papelera disponible, se queda como copia `-anterior`.

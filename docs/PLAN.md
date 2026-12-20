@@ -19,8 +19,8 @@ Fase 2: el planificador (`OmniSync.Core/Sync`) está escrito y probado en memori
 - El umbral de borrado masivo se evalúa en cada ronda; el ejecutor debe acumularlo por ciclo.
 - Fase 3 hecha: escaneo, hash, base de datos y diario, probados en carpetas temporales. Los cortes se
   simularon cerrando la base a mitad de una operación; falta probar matando el proceso de verdad.
-- Falta el ejecutor (fase 4): revalidar, transferir con temporales, recuperar operaciones a medias y
-  la nube.
+- Fase 4, en curso: el ejecutor y la recuperación al arrancar funcionan sobre carpetas reales con una
+  nube simulada (3.000 combinaciones de cambios sin perder contenido). Falta conectarlo a Graph.
 
 Fase 1, parcial (`tools/OmniSync.Spike`, 2026-12-20, una cuenta personal, permiso `Files.ReadWrite`):
 comprobados el inicio de sesión, subida simple, QuickXorHash igual al de OneDrive, descarga idéntica,

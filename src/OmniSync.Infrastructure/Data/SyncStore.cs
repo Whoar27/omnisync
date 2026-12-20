@@ -126,8 +126,18 @@ public sealed class SyncStore : IDisposable
     /// </summary>
     /// <param name="removedPath">Entrada de base que la operación sustituye o elimina.</param>
     /// <param name="saved">Estado confirmado; null si el elemento ya no existe.</param>
-    public void Complete(long operationId, string pair, string? removedPath, BaseItem? saved) => InTransaction(() =>
+    /// <param name="remoteSaved">Cómo quedó en la nube, para no planificar sobre datos viejos.</param>
+    /// <param name="remoteRemovedId">Elemento que ya no está en la nube.</param>
+    public void Complete(
+        long operationId,
+        string pair,
+        string? removedPath,
+        BaseItem? saved,
+        RemoteNode? remoteSaved = null,
+        string? remoteRemovedId = null) => InTransaction(() =>
     {
+        SaveRemote(pair, remoteSaved, remoteRemovedId);
+
         if (removedPath is not null)
         {
             Execute("DELETE FROM base_item WHERE pair = $p AND key = $k", ("$p", pair), ("$k", Key(removedPath)));
@@ -142,8 +152,10 @@ public sealed class SyncStore : IDisposable
     });
 
     /// <summary>Como <see cref="Complete"/> para un movimiento: arrastra lo que haya dentro.</summary>
-    public void CompleteMove(long operationId, string pair, string from, string to) => InTransaction(() =>
+    public void CompleteMove(long operationId, string pair, string from, string to, RemoteNode? remoteSaved = null) => InTransaction(() =>
     {
+        SaveRemote(pair, remoteSaved, null);
+
         var prefix = Key(from) + "/";
         var moved = GetBase(pair)
             .Where(i => Key(i.Path) == Key(from) || Key(i.Path).StartsWith(prefix, StringComparison.Ordinal))
@@ -190,10 +202,7 @@ public sealed class SyncStore : IDisposable
 
         foreach (var node in changed)
         {
-            Execute(
-                "INSERT OR REPLACE INTO remote_node VALUES ($p, $i, $a, $n, $k, $s, $h, $e)",
-                ("$p", pair), ("$i", node.Id), ("$a", node.ParentId), ("$n", node.Name), ("$k", (int)node.Kind),
-                ("$s", node.Content?.Size), ("$h", node.Content?.Hash), ("$e", node.ETag));
+            SaveRemote(pair, node, null);
         }
 
         Execute("INSERT OR REPLACE INTO remote_cursor VALUES ($p, $c)", ("$p", pair), ("$c", cursor));
@@ -254,6 +263,22 @@ public sealed class SyncStore : IDisposable
         "INSERT OR REPLACE INTO base_item VALUES ($p, $k, $a, $t, $r, $l, $s, $h)",
         ("$p", pair), ("$k", Key(item.Path)), ("$a", item.Path), ("$t", (int)item.Kind), ("$r", item.RemoteId),
         ("$l", item.LocalId), ("$s", item.Content?.Size), ("$h", item.Content?.Hash));
+
+    private void SaveRemote(string pair, RemoteNode? node, string? removedId)
+    {
+        if (removedId is not null)
+        {
+            Execute("DELETE FROM remote_node WHERE pair = $p AND id = $i", ("$p", pair), ("$i", removedId));
+        }
+
+        if (node is not null)
+        {
+            Execute(
+                "INSERT OR REPLACE INTO remote_node VALUES ($p, $i, $a, $n, $k, $s, $h, $e)",
+                ("$p", pair), ("$i", node.Id), ("$a", node.ParentId), ("$n", node.Name), ("$k", (int)node.Kind),
+                ("$s", node.Content?.Size), ("$h", node.Content?.Hash), ("$e", node.ETag));
+        }
+    }
 
     private static string Key(string path) => path.ToUpperInvariant();
 

@@ -7,8 +7,8 @@ este archivo. Las tareas nuevas se anotan aquí en cuanto aparecen.
 Ninguna.
 
 ## Pendientes
-- [ ] Ejecutor: revalidar, transferir con archivos temporales y confirmar en el diario.
-- [ ] Recuperación al arrancar de las operaciones a medias, probada matando el proceso.
+- [ ] Probar la recuperación matando el proceso de verdad.
+- [ ] Probar la Papelera de Windows con archivos que no caben o con la papelera desactivada.
 - [ ] Umbral de borrado masivo acumulado por ciclo, no por ronda.
 - [ ] Cliente de Microsoft Graph: cambios, paginación, cursor caducado y límite de peticiones.
 - [ ] Subida por fragmentos reanudable (archivos grandes).
@@ -24,3 +24,4 @@ Ninguna.
 - [x] Planificador de tres vías y QuickXorHash, con pruebas.
 - [x] Prueba con una cuenta real dentro de `OmniSync/pruebas`.
 - [x] Escaneo de carpetas, base de datos y diario de operaciones.
+- [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.

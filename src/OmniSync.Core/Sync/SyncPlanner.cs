@@ -77,6 +77,7 @@ public static class SyncPlanner
         return name.StartsWith("~$", StringComparison.Ordinal)
             || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".omnisync-part", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".omnisync-old", StringComparison.OrdinalIgnoreCase)
             || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
             || name.Equals("thumbs.db", StringComparison.OrdinalIgnoreCase);
     }

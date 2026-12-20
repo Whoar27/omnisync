@@ -1,0 +1,124 @@
+using OmniSync.Core.Sync;
+using OmniSync.Infrastructure.Data;
+using OmniSync.Infrastructure.Execution;
+
+namespace OmniSync.Infrastructure.Tests;
+
+/// <summary>Nube en memoria con las mismas condiciones que exige <see cref="ICloudDrive"/>.</summary>
+internal sealed class FakeCloud : ICloudDrive
+{
+    public const string RootId = "raiz";
+
+    private int _next;
+
+    public Dictionary<string, RemoteNode> Nodes { get; } = [];
+
+    public Dictionary<string, byte[]> Contents { get; } = [];
+
+    public List<string> Recycled { get; } = [];
+
+    /// <summary>Se ejecuta durante una descarga, para simular cortes o cambios simultáneos.</summary>
+    public Action? DuringDownload { get; set; }
+
+    public static FileContent Describe(byte[] bytes)
+    {
+        using var hash = new QuickXorHash();
+        return new FileContent(bytes.Length, Convert.ToBase64String(hash.ComputeHash(bytes)));
+    }
+
+    public RemoteNode Add(string parentId, string name, byte[]? content = null)
+    {
+        var id = "n" + ++_next;
+        var node = new RemoteNode(id, parentId, name, content is null ? ItemKind.Folder : ItemKind.File,
+            content is null ? null : Describe(content), "v" + ++_next);
+        Nodes[id] = node;
+        if (content is not null)
+        {
+            Contents[id] = content;
+        }
+
+        return node;
+    }
+
+    public RemoteNode Change(string id, byte[] content)
+    {
+        Contents[id] = content;
+        return Nodes[id] = Nodes[id] with { Content = Describe(content), ETag = "v" + ++_next };
+    }
+
+    public void Remove(string id)
+    {
+        foreach (var child in Nodes.Values.Where(n => n.ParentId == id).ToList())
+        {
+            Remove(child.Id);
+        }
+
+        Nodes.Remove(id);
+        Contents.Remove(id);
+    }
+
+    private void RequireFree(string parentId, string name, string? except = null)
+    {
+        if (parentId != RootId && !Nodes.ContainsKey(parentId))
+        {
+            throw new CloudException("No existe la carpeta.");
+        }
+
+        if (Nodes.Values.Any(n => n.Id != except && n.ParentId == parentId && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new CloudException("El nombre ya existe.");
+        }
+    }
+
+    private RemoteNode Current(string id, string? eTag) =>
+        Nodes.TryGetValue(id, out var node) && (eTag is null || node.ETag == eTag)
+            ? node
+            : throw new CloudException("La versión no coincide.");
+
+    public Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken)
+    {
+        RequireFree(parentId, name);
+        return Task.FromResult(Add(parentId, name));
+    }
+
+    public Task<RemoteNode> UploadAsync(string parentId, string name, Stream content, string? replaceETag, CancellationToken cancellationToken)
+    {
+        using var memory = new MemoryStream();
+        content.CopyTo(memory);
+        if (replaceETag is null)
+        {
+            RequireFree(parentId, name);
+            return Task.FromResult(Add(parentId, name, memory.ToArray()));
+        }
+
+        var existing = Nodes.Values.SingleOrDefault(n => n.ParentId == parentId && n.Name == name);
+        Current(existing?.Id ?? "", replaceETag);
+        return Task.FromResult(Change(existing!.Id, memory.ToArray()));
+    }
+
+    public async Task DownloadAsync(string id, Stream destination, CancellationToken cancellationToken)
+    {
+        var bytes = Contents[id];
+        await destination.WriteAsync(bytes.AsMemory(0, bytes.Length / 2), cancellationToken);
+        DuringDownload?.Invoke();
+        await destination.WriteAsync(bytes.AsMemory(bytes.Length / 2), cancellationToken);
+    }
+
+    public Task<RemoteNode> MoveAsync(string id, string newParentId, string newName, string? eTag, CancellationToken cancellationToken)
+    {
+        var node = Current(id, eTag);
+        RequireFree(newParentId, newName, id);
+        return Task.FromResult(Nodes[id] = node with { ParentId = newParentId, Name = newName, ETag = "v" + ++_next });
+    }
+
+    public Task<bool> HasChildrenAsync(string folderId, CancellationToken cancellationToken) =>
+        Task.FromResult(Nodes.Values.Any(n => n.ParentId == folderId));
+
+    public Task RecycleAsync(string id, string? eTag, CancellationToken cancellationToken)
+    {
+        var node = Current(id, eTag);
+        Recycled.Add(node.Name);
+        Remove(id);
+        return Task.CompletedTask;
+    }
+}

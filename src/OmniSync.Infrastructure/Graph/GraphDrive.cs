@@ -300,6 +300,12 @@ public sealed class GraphDrive(
         return response.StatusCode == HttpStatusCode.NotFound ? null : Node(await ReadAsync(response, cancellationToken));
     }
 
+    public async Task<RemoteNode?> GetNodeAsync(string id, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(() => Request(HttpMethod.Get, $"{Api}/items/{Escape(id)}"), cancellationToken);
+        return response.StatusCode == HttpStatusCode.NotFound ? null : Node(await ReadAsync(response, cancellationToken));
+    }
+
     public async Task<bool> IsLiveAsync(string id, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(

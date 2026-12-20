@@ -87,6 +87,9 @@ public interface ICloudDrive
     /// </summary>
     Task RestoreAsync(string id, CancellationToken cancellationToken);
 
+    /// <summary>El elemento con ese identificador, o null si ya no existe fuera de la papelera.</summary>
+    Task<RemoteNode?> GetNodeAsync(string id, CancellationToken cancellationToken);
+
     /// <summary>Lo que hay con ese nombre dentro de la carpeta, o null.</summary>
     Task<RemoteNode?> FindChildAsync(string parentId, string name, CancellationToken cancellationToken);
 

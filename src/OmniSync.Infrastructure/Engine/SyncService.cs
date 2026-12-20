@@ -277,9 +277,11 @@ public sealed class SyncService(
         }
     }
 
-    private async Task<EmptyResult> EmptyNowAsync(CancellationToken cancellationToken)
+    /// <param name="only">Solo estos elementos; null, todos.</param>
+    /// <param name="quiet">Sin avisar de que se está vaciando (la caducidad se hace en segundo plano) y sin tocar las copias del equipo.</param>
+    private async Task<EmptyResult> EmptyNowAsync(CancellationToken cancellationToken, Func<ActivityEntry, bool>? only = null, bool quiet = false)
     {
-        var all = Deletions;
+        var all = Deletions.Where(d => only?.Invoke(d) ?? true).ToList();
         var parents = TrashParents(all);
         var kids = all.OrderBy(d => d.Id).ToLookup(d => parents.GetValueOrDefault(d.Id));
         var gone = new List<ActivityEntry>();
@@ -290,14 +292,23 @@ public sealed class SyncService(
         // Antes de sacar nada de la papelera se anota qué está en uso: sacar una carpeta devuelve
         // también lo que tenía dentro, y eso sí debe borrarse.
         var inUse = new Dictionary<long, bool>();
-        SetWork("Vaciando la papelera…", 0, all.Count);
+        var emptied = new HashSet<string>(); // Carpetas de la papelera propia de las que salió algo.
+        if (!quiet)
+        {
+            SetWork("Vaciando la papelera…", 0, all.Count);
+        }
+
         foreach (var item in all)
         {
             inUse[item.Id] = IsBack(item) || CloudId(item) is not { } id
-                || await cloud.IsLiveAsync(id, cancellationToken);
+                || (InTrash(item)
+                    ? !item.Path.EndsWith('/') && await cloud.GetNodeAsync(id, cancellationToken) is { } node
+                        && !await StillInTrashAsync(node, cancellationToken)
+                    : await cloud.IsLiveAsync(id, cancellationToken));
         }
 
-        foreach (var top in kids[0])
+        // Primero lo de la papelera propia: lo que está en la de OneDrive puede no poder borrarse.
+        foreach (var top in kids[0].OrderBy(t => InTrash(t) ? 0 : 1))
         {
             if (unsupported)
             {
@@ -314,6 +325,7 @@ public sealed class SyncService(
         }
 
         gone.ForEach(g => store.RemoveActivity(g.Id));
+        await PruneTrashFoldersAsync(emptied, cancellationToken);
         Changed?.Invoke(this, EventArgs.Empty);
         return new EmptyResult(gone.Count, failed, kept, failure, unsupported);
 
@@ -323,9 +335,60 @@ public sealed class SyncService(
             failure ??= $"{path}: {message}";
         }
 
+        // Lo de la papelera propia: cada archivo pasa a la papelera de OneDrive, de donde solo
+        // quien administra la cuenta puede recuperarlo. Una carpeta no guarda nada en la nube.
+        async Task<bool> PurgeTrashedAsync(ActivityEntry item)
+        {
+            var insideDone = true;
+            foreach (var child in kids[item.Id])
+            {
+                insideDone &= await PurgeAsync(child);
+            }
+
+            if (!insideDone)
+            {
+                return false;
+            }
+
+            if (!item.Path.EndsWith('/') && !inUse[item.Id] && CloudId(item) is { } id)
+            {
+                try
+                {
+                    if (await cloud.GetNodeAsync(id, cancellationToken) is { } node)
+                    {
+                        await cloud.RecycleAsync(id, null, cancellationToken);
+                        emptied.Add(node.ParentId);
+                    }
+                }
+                catch (CloudException error)
+                {
+                    Fail(item.Path, error.Message);
+                    return false;
+                }
+            }
+
+            if (!inUse[item.Id] && !quiet)
+            {
+                kept += await Task.Run(() => DeleteLocalCopies(item), cancellationToken);
+            }
+
+            gone.Add(item);
+            if (!quiet)
+            {
+                SetWork("Vaciando la papelera…", gone.Count, all.Count);
+            }
+
+            return true;
+        }
+
         // True si el elemento puede salir de la lista.
         async Task<bool> PurgeAsync(ActivityEntry item)
         {
+            if (InTrash(item))
+            {
+                return await PurgeTrashedAsync(item);
+            }
+
             var leaf = item.Path.TrimEnd('/').Split('/')[^1];
             var isFolder = item.Path.EndsWith('/');
             var id = CloudId(item);
@@ -430,6 +493,33 @@ public sealed class SyncService(
         }
     }
 
+    /// <summary>Quita las carpetas de la papelera propia que se quedaron vacías, sin tocar la raíz de la papelera.</summary>
+    private async Task PruneTrashFoldersAsync(IEnumerable<string> start, CancellationToken cancellationToken)
+    {
+        var done = new HashSet<string>();
+        foreach (var first in start)
+        {
+            try
+            {
+                for (var id = first; id is not null && done.Add(id);)
+                {
+                    var node = await cloud.GetNodeAsync(id, cancellationToken);
+                    if (node is null || node.Name == TrashRules.CloudFolder || await cloud.HasChildrenAsync(id, cancellationToken))
+                    {
+                        break;
+                    }
+
+                    await cloud.RecycleAsync(id, null, cancellationToken);
+                    id = node.ParentId;
+                }
+            }
+            catch (CloudException)
+            {
+                // Una carpeta vacía de más no estorba: se limpiará la próxima vez.
+            }
+        }
+    }
+
     private int DeleteLocalCopies(ActivityEntry item)
     {
         if (recycled is null || Config.Folders.FirstOrDefault(f => f.Name == item.Folder) is not { } folder)
@@ -450,10 +540,16 @@ public sealed class SyncService(
     /// <summary>Una carpeta ya restaurada se anota "~id": sigue en la lista mientras le quede algo dentro.</summary>
     private static bool IsBack(ActivityEntry entry) => entry.RemoteId is { } id && (id.Length == 0 || id[0] == '~');
 
-    private static string Marked(ActivityEntry entry) => CloudId(entry) is { } id ? "~" + id : "";
+    private static string Marked(ActivityEntry entry) => entry.RemoteId is { Length: > 0 } id ? "~" + id.TrimStart('~') : "";
+
+    /// <summary>
+    /// Lo borrado con esta versión está en la papelera propia (<c>@id</c>): el elemento sigue en la nube, en
+    /// <c>.omnisync-papelera</c>. Lo anterior (<c>id</c>) está en la papelera de OneDrive.
+    /// </summary>
+    private static bool InTrash(ActivityEntry entry) => entry.RemoteId is { } id && id.TrimStart('~').StartsWith('@');
 
     private static string? CloudId(ActivityEntry entry) =>
-        entry.RemoteId is { Length: > 0 } id ? id.TrimStart('~') : null;
+        entry.RemoteId is { Length: > 0 } id && id.TrimStart('~', '@') is { Length: > 0 } clean ? clean : null;
 
     /// <summary>La carpeta de la nube donde estaba, si se sabe.</summary>
     private string? ParentRemoteId(ActivityEntry item, IReadOnlyDictionary<long, long> parents, IReadOnlyList<ActivityEntry> all)
@@ -638,8 +734,66 @@ public sealed class SyncService(
             }
         }
 
+        // Lo borrado con esta versión está en la papelera propia: se devuelve moviéndolo, sin depender de OneDrive.
+        async Task<string?> RestoreFromTrashAsync(ActivityEntry item, string? wanted, CancellationToken token)
+        {
+            var path = item.Path.TrimEnd('/');
+            var original = path[(path.LastIndexOf('/') + 1)..];
+            var cut = path.LastIndexOf('/');
+            var directories = cut < 0 ? [] : Current(path[..cut]).Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var parentId = await EnsureLivePathAsync(await SyncedRootIdAsync(item, token), directories, token);
+            var occupant = await cloud.FindChildAsync(parentId, original, token);
+
+            if (item.Path.EndsWith('/'))
+            {
+                // Una carpeta no guarda nada: se vuelve a crear, o se junta con la que ya haya.
+                if (occupant is { Kind: ItemKind.Folder })
+                {
+                    return null;
+                }
+
+                var folderName = occupant is null && wanted is null
+                    ? original
+                    : wanted ?? TrashRules.FreeName(original, true, n => OccupiedHere(item, n));
+                await cloud.CreateFolderAsync(parentId, folderName, token);
+                return folderName == original ? null : folderName;
+            }
+
+            var id = CloudId(item) ?? throw new CloudException("Este borrado es antiguo y no se puede restaurar desde aquí.");
+            var node = await cloud.GetNodeAsync(id, token)
+                ?? throw new CloudException("Ya no está en la papelera.") { Missing = true };
+            if (!await StillInTrashAsync(node, token))
+            {
+                return null; // Alguien ya lo sacó de la papelera: está donde esté.
+            }
+
+            // «wanted» sale de lo que hay en este equipo: un archivo nuevo aún sin subir también cuenta.
+            var name = wanted ?? (occupant is null || occupant.Id == id
+                ? original
+                : TrashRules.FreeName(original, false, n => OccupiedHere(item, n)));
+            var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { original };
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    await cloud.MoveAsync(id, parentId, name, null, token);
+                    return name == original ? null : name;
+                }
+                catch (CloudException) when (attempt < 4 && name != original)
+                {
+                    tried.Add(name);
+                    name = TrashRules.FreeName(original, false, n => tried.Contains(n) || OccupiedHere(item, n));
+                }
+            }
+        }
+
         async Task<string?> RestoreOneAsync(ActivityEntry item, string? wanted, CancellationToken token)
         {
+            if (InTrash(item))
+            {
+                return await RestoreFromTrashAsync(item, wanted, token);
+            }
+
             var id = CloudId(item) ?? throw new CloudException("Este borrado es antiguo y no se puede restaurar desde aquí.");
             var original = item.Path.TrimEnd('/').Split('/')[^1];
             var isFolder = item.Path.EndsWith('/');
@@ -702,6 +856,68 @@ public sealed class SyncService(
 
             return null;
         }
+    }
+
+    /// <summary>La carpeta sincronizada de esa entrada en la nube, aunque ya no se sincronice aquí.</summary>
+    private async Task<string> SyncedRootIdAsync(ActivityEntry item, CancellationToken token)
+    {
+        if (Config.Folders.FirstOrDefault(f => f.Name == item.Folder) is { } folder)
+        {
+            return folder.CloudId;
+        }
+
+        var person = Config.PersonFolderId ?? throw new CloudException("Falta elegir la persona.");
+        return (await cloud.FindChildAsync(person, item.Folder, token))?.Id
+            ?? throw new CloudException($"La carpeta «{item.Folder}» ya no está en la nube.");
+    }
+
+    /// <summary>Las carpetas por las que se llega a una ruta, creando las que falten.</summary>
+    private async Task<string> EnsureLivePathAsync(string rootId, IEnumerable<string> segments, CancellationToken token)
+    {
+        var parent = rootId;
+        foreach (var segment in segments)
+        {
+            if (await cloud.FindChildAsync(parent, segment, token) is { } found)
+            {
+                parent = found.Kind == ItemKind.Folder ? found.Id : throw new CloudException($"«{segment}» no es una carpeta.");
+                continue;
+            }
+
+            try
+            {
+                parent = (await cloud.CreateFolderAsync(parent, segment, token)).Id;
+            }
+            catch (CloudException)
+            {
+                parent = (await cloud.FindChildAsync(parent, segment, token))?.Id
+                    ?? throw new CloudException($"No se pudo crear «{segment}».");
+            }
+        }
+
+        return parent;
+    }
+
+    /// <summary>Si ese elemento sigue dentro de la papelera propia (y no lo sacó alguien a otro sitio).</summary>
+    private async Task<bool> StillInTrashAsync(RemoteNode node, CancellationToken token)
+    {
+        var parentId = node.ParentId;
+        for (var depth = 0; depth < 64 && parentId is not null; depth++)
+        {
+            var parent = await cloud.GetNodeAsync(parentId, token);
+            if (parent is null)
+            {
+                return false;
+            }
+
+            if (parent.Name == TrashRules.CloudFolder)
+            {
+                return true;
+            }
+
+            parentId = parent.ParentId;
+        }
+
+        return false;
     }
 
     /// <returns>Una copia idéntica a lo borrado, dentro de la carpeta sincronizada, o null.</returns>
@@ -836,8 +1052,21 @@ public sealed class SyncService(
         return Path.Exists(Path.Combine(folder.LocalPath, path[..(path.LastIndexOf('/') + 1)], name));
     }
 
+    private bool OccupiedByFile(ActivityEntry entry)
+    {
+        var name = entry.Path.TrimEnd('/').Split('/')[^1];
+        return Config.Folders.FirstOrDefault(f => f.Name == entry.Folder) is { } folder
+            && File.Exists(Path.Combine(folder.LocalPath, entry.Path.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar)))
+            && name.Length > 0;
+    }
+
     private string? NameIfOccupied(ActivityEntry entry)
     {
+        if (InTrash(entry) && entry.Path.EndsWith('/') && !OccupiedByFile(entry))
+        {
+            return null; // Una carpeta que ya existe se junta con la restaurada.
+        }
+
         var name = entry.Path.TrimEnd('/').Split('/')[^1];
         return OccupiedHere(entry, name)
             ? TrashRules.FreeName(name, entry.Path.EndsWith('/'), n => OccupiedHere(entry, n))
@@ -1105,7 +1334,39 @@ public sealed class SyncService(
 
             await SyncAsync(folder, cancellationToken);
         }
+
+        if (!Config.Paused && DateTimeOffset.UtcNow - _lastExpiry >= TimeSpan.FromHours(6))
+        {
+            _lastExpiry = DateTimeOffset.UtcNow;
+            await ExpireTrashNowAsync(cancellationToken);
+        }
     }, cancellationToken);
+
+    /// <summary>Los días que algo borrado espera en la Papelera de la aplicación antes de pasar a la de OneDrive.</summary>
+    public int TrashDays { get; set; } = 30;
+
+    private DateTimeOffset _lastExpiry = DateTimeOffset.MinValue;
+
+    /// <summary>Lo que lleva más de <see cref="TrashDays"/> días en la papelera propia pasa a la de OneDrive.</summary>
+    public Task ExpireTrashAsync(CancellationToken cancellationToken) => LockedAsync(() => ExpireTrashNowAsync(cancellationToken), cancellationToken);
+
+    private async Task ExpireTrashNowAsync(CancellationToken cancellationToken)
+    {
+        var limit = DateTimeOffset.Now.AddDays(-TrashDays);
+        if (!Deletions.Any(d => InTrash(d) && d.At < limit))
+        {
+            return;
+        }
+
+        try
+        {
+            await EmptyNowAsync(cancellationToken, d => InTrash(d) && d.At < limit, quiet: true);
+        }
+        catch (CloudException)
+        {
+            // Sin conexión o con la nube ocupada: se intentará en la próxima ronda.
+        }
+    }
 
     public void Dispose()
     {
@@ -1183,10 +1444,15 @@ public sealed class SyncService(
             done.Add(operation.Type);
             var kind = operation.Local?.Kind ?? operation.Remote?.Kind ?? operation.Base?.Kind;
             var deletion = operation.Type is OperationType.RecycleLocal or OperationType.RecycleRemote;
+            var remoteId = deletion ? operation.Remote?.RemoteId ?? operation.Base?.RemoteId : null;
+            if (operation.Type == OperationType.RecycleRemote && remoteId is not null && Config.PersonFolderId is not null)
+            {
+                remoteId = "@" + remoteId; // Está en la papelera propia, no en la de OneDrive.
+            }
+
             var entry = new ActivityEntry(
                 DateTimeOffset.Now, folder.Name, operation.Type, kind == ItemKind.Folder ? path + "/" : path,
-                deletion ? operation.Remote?.RemoteId ?? operation.Base?.RemoteId : null,
-                Content: deletion ? operation.Base?.Content : null);
+                remoteId, Content: deletion ? operation.Base?.Content : null);
             entry = entry with { Id = store.AddActivity(entry) };
             lock (_statusLock)
             {
@@ -1215,7 +1481,7 @@ public sealed class SyncService(
         try
         {
             var runner = new SyncRunner(
-                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId), deviceName,
+                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId, Config.PersonFolderId, folder.Name), deviceName,
                 Progress, Percent, Planned);
             _approved.Remove(folder.Id, out var approved);
 

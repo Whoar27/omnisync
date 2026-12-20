@@ -1,10 +1,17 @@
 using OmniSync.Core.Sync;
+using OmniSync.Core.Trash;
 using OmniSync.Infrastructure.Data;
 using OmniSync.Infrastructure.Local;
 
 namespace OmniSync.Infrastructure.Execution;
 
-public sealed record SyncPairContext(string Id, string LocalRoot, string RemoteRootId);
+/// <param name="PersonFolderId">
+/// La carpeta de la persona en la nube. Si se da, lo borrado no va a la papelera de OneDrive sino a la carpeta
+/// <c>.omnisync-papelera</c> de esa persona, de donde se puede devolver sin depender de OneDrive.
+/// </param>
+/// <param name="FolderName">Nombre de la carpeta sincronizada, para ordenar su papelera.</param>
+public sealed record SyncPairContext(
+    string Id, string LocalRoot, string RemoteRootId, string? PersonFolderId = null, string FolderName = "");
 
 public sealed record ExecutionResult(int Done, IReadOnlyList<SyncIssue> Skipped);
 
@@ -270,8 +277,16 @@ public sealed class PlanExecutor(
                     Require(!await cloud.HasChildrenAsync(op.Remote!.RemoteId, token), "La carpeta en la nube ya no está vacía.");
                 }
 
-                await cloud.RecycleAsync(op.Remote!.RemoteId, op.Remote.ETag, token);
-                store.Complete(journal, pair.Id, op.Base.Path, null, remoteRemovedId: op.Remote.RemoteId);
+                if (pair.PersonFolderId is not null && op.Base!.Kind == ItemKind.File)
+                {
+                    await MoveToTrashAsync(op, token);
+                }
+                else
+                {
+                    await cloud.RecycleAsync(op.Remote!.RemoteId, op.Remote.ETag, token);
+                }
+
+                store.Complete(journal, pair.Id, op.Base.Path, null, remoteRemovedId: op.Remote!.RemoteId);
                 break;
             }
 
@@ -290,6 +305,61 @@ public sealed class PlanExecutor(
 
             default:
                 throw new InvalidOperationException($"Operación desconocida: {op.Type}");
+        }
+    }
+
+    /// <summary>
+    /// Mueve el archivo a la papelera de la persona, conservando la ruta que tenía. Es un movimiento
+    /// condicionado a la versión: si el archivo cambió, no se mueve. Lo único que se crea son carpetas.
+    /// </summary>
+    private async Task MoveToTrashAsync(SyncOperation op, CancellationToken token)
+    {
+        var parent = pair.PersonFolderId!;
+        foreach (var segment in TrashRules.CloudSegments(pair.FolderName, op.Base!.Path))
+        {
+            parent = await EnsureFolderAsync(parent, segment, token);
+        }
+
+        var leaf = op.Base.Path.Split('/')[^1];
+        for (var attempt = 0; ; attempt++)
+        {
+            var name = TrashRules.CloudName(leaf, DateTimeOffset.UtcNow, attempt);
+            if (await cloud.FindChildAsync(parent, name, token) is not null)
+            {
+                continue; // Ya hay otro borrado con ese nombre.
+            }
+
+            try
+            {
+                await cloud.MoveAsync(op.Remote!.RemoteId, parent, name, op.Remote.ETag, token);
+                return;
+            }
+            catch (CloudException)
+            {
+                // Si alguien ocupó el nombre justo ahora, se prueba con el siguiente; si no, es otro motivo.
+                if (attempt >= 5 || await cloud.FindChildAsync(parent, name, token) is null)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
+    private async Task<string> EnsureFolderAsync(string parent, string name, CancellationToken token)
+    {
+        if (await cloud.FindChildAsync(parent, name, token) is { } found)
+        {
+            return found.Kind == ItemKind.Folder ? found.Id : throw new CloudException($"«{name}» no es una carpeta.");
+        }
+
+        try
+        {
+            return (await cloud.CreateFolderAsync(parent, name, token)).Id;
+        }
+        catch (CloudException)
+        {
+            // Otro equipo la creó a la vez.
+            return (await cloud.FindChildAsync(parent, name, token))?.Id ?? throw new CloudException($"No se pudo crear «{name}».");
         }
     }
 

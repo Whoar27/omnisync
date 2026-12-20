@@ -197,6 +197,9 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
         Task.FromResult(Nodes.Values.FirstOrDefault(
             n => n.ParentId == parentId && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)));
 
+    public Task<RemoteNode?> GetNodeAsync(string id, CancellationToken cancellationToken) =>
+        Task.FromResult(Nodes.TryGetValue(id, out var node) ? node : null);
+
     public Task<bool> IsLiveAsync(string id, CancellationToken cancellationToken) => Task.FromResult(Nodes.ContainsKey(id));
 
     /// <summary>Como una cuenta personal sin la operación de borrar para siempre.</summary>

@@ -6,7 +6,7 @@ caso no previsto termine en una copia de más o en una pausa, nunca en una pérd
 ## Reglas inviolables
 1. **La sincronización no borra nada de forma definitiva** (la única excepción es «Vaciar papelera», que
    pide la persona y confirma: borra lo que lista la Papelera de la app y solo copias idénticas).
-   Siempre a una papelera (OneDrive o Windows). Si la
+   Siempre a una papelera (la propia de la nube en `.omnisync-papelera`, o la de Windows). Si la
    papelera no está disponible, no se borra.
 2. **Nunca se escribe sobre el archivo final.** Se descarga a un temporal en el mismo volumen, se
    verifica tamaño y hash, se fuerza a disco y se reemplaza de forma atómica.
@@ -33,7 +33,7 @@ Para cada elemento se comparan **base** (último estado sincronizado), **local**
 | Igual | Cambió | Descargar |
 | Cambió | Cambió, mismo contenido | Actualizar base |
 | Cambió | Cambió, distinto | Conflicto: conservar ambos |
-| Borrado | Igual | Enviar a papelera de la nube |
+| Borrado | Igual | Mover el archivo a `.omnisync-papelera` de la persona (nunca borrarlo) |
 | Igual | Borrado | Enviar a papelera de Windows |
 | Borrado | Cambió | Descargar |
 | Cambió | Borrado | Subir de nuevo |
@@ -88,6 +88,10 @@ no debe causar daño.
 | Restaurar y la copia sigue en la Papelera de Windows | Se copia de ahí si es idéntica; no se descarga |
 | Vaciar la Papelera con algo ya restaurado por otro lado | No se borra: solo sale de la lista |
 | Vaciar la Papelera y la copia del equipo no coincide | La copia se queda en la Papelera de Windows |
+| Borrar dos archivos con el mismo nombre | Los dos se conservan en la papelera (el segundo lleva «borrado» y la fecha) |
+| Restaurar con el nombre ocupado, aquí o en la nube | Se mueve con «nombre (restaurado)»; el actual no se toca |
+| Borrar definitivamente | El archivo pasa a la papelera de OneDrive; si ya no está en la papelera propia, no se toca |
+| Pasan 30 días en la papelera propia | Pasa solo a la de OneDrive, sin tocar copias del equipo |
 | Restaurar varios y alguno falla | El que falla sigue en la Papelera, dentro de su carpeta |
 | Elegir persona: leer su contraseña falla o el archivo está dañado | No se crea otra encima ni se entra: se avisa. «No hay candado» solo si la nube dice que no existe |
 | Dos equipos crean la contraseña del mismo nombre a la vez | Gana el primero; el otro se compara con el que ya está |

@@ -41,5 +41,9 @@ public partial class Dialog : Window
     public static void Inform(Window? owner, string title, string message) =>
         new Dialog(owner, title, message, "Entendido", cancellable: false).ShowDialog();
 
+    /// <summary>Un texto largo para leer, más ancho y con desplazamiento.</summary>
+    public static void Read(Window? owner, string title, string text) =>
+        new Dialog(owner, title, text, "Cerrar", cancellable: false) { Width = 600 }.ShowDialog();
+
     private void OnAccept(object sender, RoutedEventArgs e) => DialogResult = true;
 }

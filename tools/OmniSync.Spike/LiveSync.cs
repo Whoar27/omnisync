@@ -57,6 +57,7 @@ internal static class LiveSync
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         var testRoot = await drive.CreateFolderAsync(testsId, "sync-" + stamp, default);
         var outside = await drive.CreateFolderAsync(testsId, "fuera-" + stamp, default);
+        RemoteNode? person = null;
         var temp = Directory.CreateTempSubdirectory("omnisync-vivo-").FullName;
 
         Device Create(string name)
@@ -263,12 +264,63 @@ internal static class LiveSync
             Check("Un archivo sacado de la carpeta se retira del equipo",
                 after.Plan.Issues.Count == 0 && !File.Exists(one.Full("a.txt")),
                 after.Plan.Status.ToString());
+
+            // La papelera propia: lo borrado se aparta dentro de la carpeta de la persona, se devuelve moviéndolo
+            // y, al borrar definitivamente, pasa a la papelera de OneDrive (que sí lo permite).
+            person = await drive.CreateFolderAsync(testsId, "persona-" + stamp, default);
+            var docs = await drive.CreateFolderAsync(person.Id, "Docs", default);
+            var rootPc3 = Path.Combine(temp, "PC3");
+            Directory.CreateDirectory(rootPc3);
+            var storePc3 = SyncStore.Open(Path.Combine(temp, "PC3.db"));
+            using var _ = storePc3;
+            var pc3 = new Device(rootPc3, storePc3, new SyncRunner(
+                storePc3, drive, new WindowsRecycleBin(), new SyncPairContext("par3", rootPc3, docs.Id, person.Id, "Docs"), "PC3"));
+
+            async Task<RemoteNode?> Walk(string parent, params string[] names)
+            {
+                RemoteNode? node = null;
+                foreach (var name in names)
+                {
+                    node = await drive.FindChildAsync(parent, name, default);
+                    if (node is null)
+                    {
+                        return null;
+                    }
+
+                    parent = node.Id;
+                }
+
+                return node;
+            }
+
+            pc3.Write("sub/x.txt", "contenido de prueba");
+            await Sync(pc3);
+            var live = await Walk(docs.Id, "sub", "x.txt");
+            Check("Papelera propia: el archivo llega a la nube", live is not null);
+
+            File.Delete(pc3.Full("sub/x.txt"));
+            await Sync(pc3);
+            var kept = await Walk(person.Id, ".omnisync-papelera", "Docs", "sub", "x.txt");
+            Check("Papelera propia: lo borrado se aparta, con el mismo identificador",
+                kept is not null && kept.Id == live!.Id && await Walk(docs.Id, "sub", "x.txt") is null);
+
+            var back = await drive.MoveAsync(kept!.Id, (await Walk(docs.Id, "sub"))!.Id, "x.txt", null, default);
+            await Sync(pc3);
+            Check("Papelera propia: devolverlo es mover y vuelve a este equipo",
+                File.ReadAllText(pc3.Full("sub/x.txt")) == "contenido de prueba" && back.Id == live!.Id);
+
+            File.Delete(pc3.Full("sub/x.txt"));
+            await Sync(pc3);
+            var again = await Walk(person.Id, ".omnisync-papelera", "Docs", "sub", "x.txt");
+            await drive.RecycleAsync(again!.Id, null, default);
+            Check("Papelera propia: borrar definitivamente lo pasa a la papelera de OneDrive",
+                await Walk(person.Id, ".omnisync-papelera", "Docs", "sub", "x.txt") is null);
         }
         finally
         {
             one.Store.Dispose();
             two.Store.Dispose();
-            foreach (var folder in new[] { testRoot.Id, outside.Id })
+            foreach (var folder in new[] { testRoot.Id, outside.Id, person?.Id }.OfType<string>())
             {
                 try
                 {

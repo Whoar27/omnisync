@@ -6,7 +6,9 @@
         TextElement.Foreground="{DynamicResource Brush.Text}">
     <StackPanel>
         <StackPanel Margin="24,22,24,24">
-            <TextBlock x:Name="Message" Style="{StaticResource Body}" LineHeight="19" />
+            <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="Message" Style="{StaticResource Body}" LineHeight="19" />
+            </ScrollViewer>
         </StackPanel>
         <Border Style="{StaticResource Footer}" Padding="24,14">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

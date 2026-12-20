@@ -47,7 +47,7 @@ public partial class TrashView : UserControl
     private async void OnEmpty(object sender, RoutedEventArgs e)
     {
         var window = Window.GetWindow(this);
-        if (!Dialog.Confirm(window, "Vaciar papelera", EmptyQuestion(Model.TrashCount), "Borrar para siempre"))
+        if (!Dialog.Confirm(window, "Vaciar papelera", EmptyQuestion(Model.TrashCount), "Borrar definitivamente"))
         {
             return;
         }
@@ -60,7 +60,7 @@ public partial class TrashView : UserControl
     }
 
     internal static string EmptyQuestion(int files) =>
-        $"Se borrarán para siempre los {files} archivos de la papelera. No se podrán recuperar.";
+        $"Se borrarán definitivamente los {files} archivos de la papelera.";
 
     private async void OnRestore(object sender, RoutedEventArgs e)
     {

@@ -18,6 +18,12 @@ public partial class SettingsView : UserControl
         }
     }
 
+    private void OnPolicy(object sender, RoutedEventArgs e)
+    {
+        var (title, text) = Policies.Get((string)((FrameworkElement)sender).Tag);
+        Dialog.Read(Window.GetWindow(this), title, text);
+    }
+
     private async void OnSignOut(object sender, RoutedEventArgs e)
     {
         if (!Dialog.Confirm(

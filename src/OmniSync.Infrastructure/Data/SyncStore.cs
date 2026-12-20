@@ -318,8 +318,13 @@ public sealed class SyncStore : IDisposable
                 $"DELETE FROM activity WHERE id <= $k AND type NOT IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote})",
                 ("$k", id - ActivityKept));
             Execute(
-                $"DELETE FROM activity WHERE at < $old AND type IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote})",
+                $"DELETE FROM activity WHERE at < $old AND type IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote}) AND instr(COALESCE(remote_id, ''), '@') = 0",
                 ("$old", entry.At.AddDays(-DeletionDays).ToUnixTimeMilliseconds()));
+            // Lo de la papelera propia (@) lo pasa a la de OneDrive la aplicación al cumplirse los días;
+            // esto solo es el seguro por si nunca pudo hacerlo.
+            Execute(
+                $"DELETE FROM activity WHERE at < $old AND type IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote})",
+                ("$old", entry.At.AddDays(-DeletionDays - 15).ToUnixTimeMilliseconds()));
         });
         return id;
     }

@@ -37,6 +37,46 @@ public static class TrashRules
         return parents;
     }
 
+    /// <summary>La carpeta de la nube, dentro de la de cada persona, donde van a parar los borrados.</summary>
+    public const string CloudFolder = ".omnisync-papelera";
+
+    /// <summary>
+    /// Las carpetas por las que se llega en la nube al sitio de un borrado, desde la carpeta de la persona:
+    /// la papelera, la carpeta sincronizada y las carpetas originales del archivo.
+    /// </summary>
+    public static IReadOnlyList<string> CloudSegments(string folderName, string path)
+    {
+        ArgumentNullException.ThrowIfNull(folderName);
+        ArgumentNullException.ThrowIfNull(path);
+
+        var parts = path.TrimEnd('/').Split('/');
+        return [CloudFolder, folderName, .. parts[..^1]];
+    }
+
+    /// <summary>
+    /// El nombre con el que un borrado entra en la papelera. El primer intento es el original; si ya hay otro
+    /// borrado con ese nombre, lleva la fecha y, si hace falta, un número.
+    /// </summary>
+    public static string CloudName(string name, DateTimeOffset at, int attempt)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (attempt <= 0)
+        {
+            return name;
+        }
+
+        var extension = Path.GetExtension(name);
+        if (extension.Length == name.Length)
+        {
+            extension = "";
+        }
+
+        var stem = name[..^extension.Length];
+        var stamp = at.UtcDateTime.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        return attempt == 1 ? $"{stem} (borrado {stamp}){extension}" : $"{stem} (borrado {stamp}-{attempt}){extension}";
+    }
+
     /// <summary>El primer "nombre (restaurado)", "nombre (restaurado 2)"… que no esté ocupado.</summary>
     public static string FreeName(string name, bool isFolder, Func<string, bool> taken)
     {

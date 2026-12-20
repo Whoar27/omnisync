@@ -618,7 +618,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             var result = await service!.EmptyTrashAsync(CancellationToken.None);
             _ = LoadStorageAsync();
             return result.Unsupported
-                ? "Esta cuenta no permite borrar para siempre, así que no se ha borrado nada. Lo que hay en la papelera desaparecerá solo al cumplirse los 30 días."
+                ? "No se pudo borrar definitivamente. Lo que hay en la papelera desaparecerá solo al cumplirse los 30 días."
                 : result.Failed > 0
                     ? $"No se pudieron borrar {result.Failed} elementos; siguen en la papelera. {result.FirstFailure}".Trim()
                     : "";

@@ -41,6 +41,9 @@ internal sealed class HangingCloud(RemoteNode node, byte[] bytes, string signal)
 
     public Task RestoreAsync(string id, CancellationToken cancellationToken) => Task.CompletedTask;
 
+    public Task<RemoteNode?> GetNodeAsync(string id, CancellationToken cancellationToken) =>
+        Task.FromResult<RemoteNode?>(null);
+
     public Task<RemoteNode?> FindChildAsync(string parentId, string name, CancellationToken cancellationToken) =>
         Task.FromResult<RemoteNode?>(null);
 

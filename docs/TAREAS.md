@@ -8,7 +8,8 @@ Ninguna.
 
 ## Pendientes
 
-- [ ] Decidir qué hacer con «Vaciar papelera» en cuentas personales sin borrado definitivo (hoy avisa y no borra).
+- [x] Papelera propia en la nube (decisión 34), «borrar definitivamente», caducidad a 30 días y políticas en Configuración.
+- [ ] Que la lista de la Papelera salga de la nube y se vea igual en todos los equipos de la persona (hoy es de cada equipo).
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
 - [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede

@@ -74,6 +74,15 @@
                     </DockPanel>
                 </Border>
 
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Políticas y términos" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Política de uso" Click="OnPolicy" Tag="use" Margin="0,0,8,0" />
+                        <Button Content="Privacidad" Click="OnPolicy" Tag="privacy" Margin="0,0,8,0" />
+                        <Button Content="Términos y condiciones" Click="OnPolicy" Tag="terms" />
+                    </StackPanel>
+                </Border>
+
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Acerca de" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>

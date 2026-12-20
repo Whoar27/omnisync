@@ -1,3 +1,4 @@
+using OmniSync.Core.Trash;
 using OmniSync.Core.Setup;
 using OmniSync.Infrastructure.Data;
 using OmniSync.Core.Sync;
@@ -73,6 +74,24 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
         await _service.SetPersonAsync("homero", Password, default);
         await _service.AddFolderAsync(_temp.Full(name), name, default);
         return _service.Config.Folders[^1];
+    }
+
+    private static string Id(ActivityEntry entry) => entry.RemoteId!.TrimStart('~', '@');
+
+    /// <summary>Cuántos archivos hay dentro de la papelera propia de la nube.</summary>
+    private int InTrashCount() => _cloud.Nodes.Values.Count(n => n.Kind == ItemKind.File && UnderTrash(n));
+
+    private bool UnderTrash(RemoteNode node)
+    {
+        for (var parent = node.ParentId; parent is not null && _cloud.Nodes.TryGetValue(parent, out var up); parent = up.ParentId)
+        {
+            if (up.Name == TrashRules.CloudFolder)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private RemoteNode? AccessNode(string person)
@@ -258,7 +277,7 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
         await _service.SyncAllAsync(default);
         await _service.ApproveDeletionsAsync(folder.Id);
         await _service.SyncAllAsync(default);
-        Assert.Equal(12, _cloud.Recycled.Count);
+        Assert.Equal(12, InTrashCount());
     }
 
     [Fact]
@@ -418,7 +437,7 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
 
         Directory.Delete(Path.Combine(root, "sub"), recursive: true);
         await _service.SyncAllAsync(default);
-        _cloud.Purge(_service.Deletions.Single(d => d.Path == "sub/b.txt").RemoteId!);
+        _cloud.Remove(Id(_service.Deletions.Single(d => d.Path == "sub/b.txt"))); // Ya no existe en la nube.
 
         var result = await _service.RestoreAsync(_service.Deletions.Single(d => d.Path == "sub/"), default);
         await _service.SyncAllAsync(default);
@@ -437,14 +456,15 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
         File.Delete(Path.Combine(root, "b.txt"));
         await _service.SyncAllAsync(default);
         var back = _service.Deletions.Single(d => d.Path == "b.txt");
-        await _cloud.RestoreAsync(back.RemoteId!, default); // Alguien lo restauró desde la web.
-        var gone = _service.Deletions.Single(d => d.Path == "a.txt").RemoteId!;
+        // Alguien lo sacó de la papelera y lo dejó en su sitio.
+        await _cloud.MoveAsync(Id(back), _service.Config.Folders[0].CloudId, "b.txt", null, default);
+        var gone = Id(_service.Deletions.Single(d => d.Path == "a.txt"));
 
         var result = await _service.EmptyTrashAsync(default);
         await _service.SyncAllAsync(default);
 
         Assert.Equal((2, 0), (result.Removed, result.Failed));
-        Assert.False(_cloud.InBin(gone));
+        Assert.True(_cloud.InBin(gone)); // Pasó a la papelera de OneDrive.
         Assert.DoesNotContain(gone, _cloud.Nodes.Keys);
         Assert.Equal([Path.Combine(root, "a.txt")], _deletedForGood);
         Assert.Equal("dos", File.ReadAllText(Path.Combine(root, "b.txt")));
@@ -453,24 +473,61 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
     }
 
     [Fact]
-    public async Task Emptying_the_trash_stops_at_the_first_item_when_the_cloud_cannot_delete_for_good()
+    public async Task Deleting_for_good_sends_the_files_to_the_cloud_bin_and_leaves_no_empty_trash_folders()
     {
-        var root = await SyncedAsync(("a.txt", "uno"), ("b.txt", "dos"), ("c.txt", "tres"));
-        File.Delete(Path.Combine(root, "a.txt"));
+        var root = await SyncedAsync(("sub/a.txt", "uno"), ("b.txt", "dos"));
+        File.Delete(Path.Combine(root, "sub", "a.txt"));
         File.Delete(Path.Combine(root, "b.txt"));
-        File.Delete(Path.Combine(root, "c.txt"));
         await _service.SyncAllAsync(default);
-        var listed = _service.Deletions.Select(d => d.RemoteId!).ToList();
-        _cloud.DestroyUnsupported = true;
+        var listed = _service.Deletions.Select(Id).ToList();
+        Assert.Equal(2, InTrashCount());
 
         var result = await _service.EmptyTrashAsync(default);
 
-        Assert.Equal(0, result.Removed);
-        Assert.True(result.Unsupported);
-        Assert.Equal(1, _cloud.Destroys); // No se prueba con los demás.
-        Assert.All(listed, id => Assert.True(_cloud.InBin(id))); // Todo sigue en la papelera de la nube.
-        Assert.Equal(3, _service.Deletions.Count);
-        Assert.Empty(_deletedForGood);
+        Assert.Equal((2, 0), (result.Removed, result.Failed));
+        Assert.All(listed, id => Assert.True(_cloud.InBin(id)));
+        Assert.DoesNotContain(_cloud.Nodes.Values, n => UnderTrash(n) && n.Kind == ItemKind.File);
+        Assert.Equal(0, _cloud.Destroys); // No se usa el borrado definitivo de OneDrive.
+        // Solo queda la raíz de la papelera propia.
+        Assert.DoesNotContain(_cloud.Nodes.Values, n => n.Kind == ItemKind.Folder && UnderTrash(n));
+        Assert.Empty(_service.Deletions);
+    }
+
+    [Fact]
+    public async Task What_stays_in_the_trash_past_the_limit_moves_on_to_the_cloud_bin_by_itself()
+    {
+        var root = await SyncedAsync(("a.txt", "uno"), ("b.txt", "dos"));
+        File.Delete(Path.Combine(root, "a.txt"));
+        await _service.SyncAllAsync(default);
+        var old = Id(_service.Deletions.Single());
+
+        await _service.ExpireTrashAsync(default);
+        Assert.Single(_service.Deletions); // Aún no han pasado los días.
+        Assert.False(_cloud.InBin(old));
+
+        _service.TrashDays = -1; // Como si hubieran pasado.
+        await _service.ExpireTrashAsync(default);
+
+        Assert.Empty(_service.Deletions);
+        Assert.True(_cloud.InBin(old));
+        Assert.Equal("dos", File.ReadAllText(Path.Combine(root, "b.txt"))); // Lo vivo no se toca.
+        Assert.Empty(_deletedForGood); // Y las copias de este equipo no se tocan sin que lo pida el usuario.
+    }
+
+    [Fact]
+    public async Task What_was_deleted_can_be_restored_by_moving_it_back_without_touching_the_cloud_bin()
+    {
+        var root = await SyncedAsync(("sub/a.txt", "uno"));
+        File.Delete(Path.Combine(root, "sub", "a.txt"));
+        await _service.SyncAllAsync(default);
+        var id = Id(_service.Deletions.Single());
+
+        await _service.RestoreAsync(_service.Deletions.Single(), default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal("uno", File.ReadAllText(Path.Combine(root, "sub", "a.txt")));
+        Assert.False(_cloud.InBin(id));
+        Assert.Equal(0, InTrashCount());
     }
 
     [Fact]

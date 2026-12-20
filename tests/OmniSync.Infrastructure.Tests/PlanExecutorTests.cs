@@ -14,6 +14,7 @@ internal sealed class Rig : IDisposable, IRecycleBin
 
     private readonly TempFolder _temp = new();
     private int _cursor;
+    private SyncStore? _store;
 
     public Rig()
     {
@@ -30,11 +31,15 @@ internal sealed class Rig : IDisposable, IRecycleBin
     [MemberNotNull(nameof(Store), nameof(Executor))]
     public void Reopen()
     {
-        Store = SyncStore.Open(Database);
-        Executor = new PlanExecutor(Store, Cloud, this, new SyncPairContext(Pair, Root, FakeCloud.RootId));
+        _store?.Dispose();
+        Store = _store = SyncStore.Open(Database);
+        Executor = new PlanExecutor(Store, Cloud, this, new SyncPairContext(Pair, Root, FakeCloud.RootId, PersonId, "Carpeta"));
     }
 
     public string Root { get; }
+
+    /// <summary>La carpeta de la persona, donde queda la papelera propia; sin ella se borra a la papelera de OneDrive.</summary>
+    public string? PersonId { get; set; }
 
     public string Bin { get; }
 
@@ -68,7 +73,7 @@ internal sealed class Rig : IDisposable, IRecycleBin
 
     public string Full(string path) => Path.Combine(Root, path);
 
-    public SyncRunner Runner() => new(Store, Cloud, this, new SyncPairContext(Pair, Root, FakeCloud.RootId), "PC1");
+    public SyncRunner Runner() => new(Store, Cloud, this, new SyncPairContext(Pair, Root, FakeCloud.RootId, PersonId, "Carpeta"), "PC1");
 
     public void Write(string path, string content)
     {
@@ -84,8 +89,10 @@ internal sealed class Rig : IDisposable, IRecycleBin
     public SyncPlan Plan()
     {
         // Equivale a consultar los cambios de la nube.
+        // Solo cuenta lo que cuelga de la carpeta sincronizada: lo movido fuera (la papelera) es un borrado.
+        var inTree = Cloud.Nodes.Values.Where(InTree).ToList();
         var known = Store.GetRemoteItems(Pair, FakeCloud.RootId).Items.Select(i => i.RemoteId);
-        Store.ApplyRemoteChanges(Pair, Cloud.Nodes.Values, known.Except(Cloud.Nodes.Keys).ToList(), "c" + _cursor++);
+        Store.ApplyRemoteChanges(Pair, inTree, known.Except(inTree.Select(n => n.Id)).ToList(), "c" + _cursor++);
 
         var scan = FolderScanner.Scan(Root);
         var (complete, remote) = Store.GetRemoteItems(Pair, FakeCloud.RootId);
@@ -102,6 +109,19 @@ internal sealed class Rig : IDisposable, IRecycleBin
             RemoteComplete = complete,
             DeviceName = "PC1",
         });
+    }
+
+    private bool InTree(RemoteNode node)
+    {
+        for (var parent = node.ParentId; parent is not null; parent = Cloud.Nodes.TryGetValue(parent, out var up) ? up.ParentId : null)
+        {
+            if (parent == FakeCloud.RootId)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task Sync()
@@ -521,5 +541,73 @@ public sealed class PlanExecutorTests : IDisposable
                 cloud.Add(parent, name);
                 break;
         }
+    }
+
+    private string TrashPathOf(RemoteNode node)
+    {
+        var names = new List<string>();
+        for (var current = node; ; current = _rig.Cloud.Nodes[current.ParentId!])
+        {
+            names.Insert(0, current.Name);
+            if (current.ParentId == _rig.PersonId)
+            {
+                return string.Join('/', names);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_deleted_file_moves_to_the_trash_folder_of_the_person_instead_of_going_to_the_cloud_bin()
+    {
+        _rig.PersonId = _rig.Cloud.Add("fuera", "persona").Id;
+        _rig.Reopen();
+        _rig.Write("docs/a.txt", "uno");
+        await _rig.Sync();
+        var id = _rig.Cloud.Nodes.Values.Single(n => n.Name == "a.txt").Id;
+
+        File.Delete(_rig.Full("docs/a.txt"));
+        await _rig.Sync();
+
+        Assert.DoesNotContain("a.txt", _rig.Cloud.Recycled);
+        Assert.Equal(".omnisync-papelera/Carpeta/docs/a.txt", TrashPathOf(_rig.Cloud.Nodes[id]));
+        Assert.Equal("uno", Encoding.UTF8.GetString(_rig.Cloud.Contents[id]));
+    }
+
+    [Fact]
+    public async Task Deleting_the_same_name_twice_keeps_both_in_the_trash()
+    {
+        _rig.PersonId = _rig.Cloud.Add("fuera", "persona").Id;
+        _rig.Reopen();
+        _rig.Write("a.txt", "primero");
+        await _rig.Sync();
+        File.Delete(_rig.Full("a.txt"));
+        await _rig.Sync();
+        _rig.Write("a.txt", "segundo");
+        await _rig.Sync();
+        File.Delete(_rig.Full("a.txt"));
+        await _rig.Sync();
+
+        var inTrash = _rig.Cloud.Nodes.Values.Where(n => n.Kind == ItemKind.File).ToList();
+        Assert.Equal(2, inTrash.Count);
+        Assert.Equal(["primero", "segundo"], inTrash.Select(n => Encoding.UTF8.GetString(_rig.Cloud.Contents[n.Id])).Order());
+        Assert.Equal(2, inTrash.Select(n => n.Name).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_deleted_folder_leaves_nothing_behind_and_its_files_wait_in_the_trash()
+    {
+        _rig.PersonId = _rig.Cloud.Add("fuera", "persona").Id;
+        _rig.Reopen();
+        _rig.Write("sub/a.txt", "uno");
+        _rig.Write("sub/b.txt", "dos");
+        await _rig.Sync();
+
+        Directory.Delete(_rig.Full("sub"), recursive: true);
+        await _rig.Sync();
+
+        Assert.DoesNotContain(_rig.Cloud.Nodes.Values, n => n.Name == "sub" && TrashPathOf(n).StartsWith("sub", StringComparison.Ordinal));
+        Assert.Equal(
+            [".omnisync-papelera/Carpeta/sub/a.txt", ".omnisync-papelera/Carpeta/sub/b.txt"],
+            _rig.Cloud.Nodes.Values.Where(n => n.Kind == ItemKind.File).Select(TrashPathOf).Order());
     }
 }

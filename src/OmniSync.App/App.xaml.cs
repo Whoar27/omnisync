@@ -168,6 +168,12 @@ public partial class App : Application, IDisposable
         }
     }
 
+    internal static System.Drawing.Icon LoadTrayIcon()
+    {
+        using var stream = GetResourceStream(new Uri("/OmniSync;component/Assets/omnisync.ico", UriKind.Relative)).Stream;
+        return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+    }
+
     private void CreateTray()
     {
         var menu = new Forms.ContextMenuStrip();
@@ -177,7 +183,7 @@ public partial class App : Application, IDisposable
 
         _tray = new Forms.NotifyIcon
         {
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = LoadTrayIcon(),
             Text = "OmniSync",
             ContextMenuStrip = menu,
             Visible = true,

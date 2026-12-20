@@ -14,7 +14,12 @@
     <UseWindowsForms>true</UseWindowsForms><!-- Solo para el icono de la bandeja. -->
     <AssemblyName>OmniSync</AssemblyName>
     <RootNamespace>OmniSync.App</RootNamespace>
+    <ApplicationIcon>Assets\omnisync.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\omnisync.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />

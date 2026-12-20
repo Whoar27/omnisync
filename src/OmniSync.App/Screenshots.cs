@@ -17,6 +17,7 @@ internal static class Screenshots
     public static void Save(string folder)
     {
         Directory.CreateDirectory(folder);
+        using var icon = App.LoadTrayIcon(); // Falla aquí si el icono no está o no se puede leer.
         using var model = new MainViewModel(null, null) { Person = "homero", AccountName = "cuenta@ejemplo.com" };
         model.People.Add("pedroperez");
         model.People.Add("whoar");

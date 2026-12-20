@@ -131,11 +131,11 @@ internal static class LiveSync
             var target = items.Single(i => i.Path == "a.txt");
             var stale = "\"version-antigua\"";
             Check("No reemplaza si la versión cambió", await Rejected(() =>
-                drive.UploadAsync(testRoot.Id, "a.txt", new MemoryStream("x"u8.ToArray()), stale, default)));
+                drive.UploadAsync(testRoot.Id, "a.txt", new MemoryStream("x"u8.ToArray()), stale, null, default)));
             Check("No vacía si la versión cambió", await Rejected(() =>
-                drive.UploadAsync(testRoot.Id, "a.txt", new MemoryStream(), stale, default)));
+                drive.UploadAsync(testRoot.Id, "a.txt", new MemoryStream(), stale, null, default)));
             Check("No pisa un nombre existente", await Rejected(() =>
-                drive.UploadAsync(testRoot.Id, "a.txt", new MemoryStream("x"u8.ToArray()), null, default)));
+                drive.UploadAsync(testRoot.Id, "a.txt", new MemoryStream("x"u8.ToArray()), null, null, default)));
             Check("No mueve si la versión cambió", await Rejected(() =>
                 drive.MoveAsync(target.RemoteId, testRoot.Id, "otro.txt", stale, default)));
             Check("No borra si la versión cambió", await Rejected(() => drive.RecycleAsync(target.RemoteId, stale, default)));

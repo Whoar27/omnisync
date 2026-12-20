@@ -7,7 +7,6 @@ este archivo. Las tareas nuevas se anotan aquí en cuanto aparecen.
 Ninguna.
 
 ## Pendientes
-- [ ] Reanudar una subida grande después de cerrar el programa (hoy empieza de nuevo).
 
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
@@ -35,6 +34,7 @@ Ninguna.
 - [x] Barra de almacenamiento con aviso desde el 70 % (rojo desde el 90 %).
 - [x] Actividad unida a Estado: eran casi lo mismo.
 - [x] Papelera desactivada o sin sitio: se comprueba antes y no se borra (probado simulando los ajustes).
+- [x] Una subida grande interrumpida continúa donde iba, si el archivo no cambió.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

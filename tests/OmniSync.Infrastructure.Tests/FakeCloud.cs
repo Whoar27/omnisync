@@ -114,8 +114,23 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
         return Task.FromResult(Add(parentId, name));
     }
 
-    public Task<RemoteNode> UploadAsync(string parentId, string name, Stream content, string? replaceETag, CancellationToken cancellationToken)
+    /// <summary>La próxima subida abre una sesión y se corta.</summary>
+    public bool CutUpload { get; set; }
+
+    /// <summary>La sesión que se pidió continuar en la última subida.</summary>
+    public string? ResumedFrom { get; private set; }
+
+    public Task<RemoteNode> UploadAsync(
+        string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken)
     {
+        ResumedFrom = transfer?.ResumeUrl;
+        if (CutUpload)
+        {
+            CutUpload = false;
+            transfer?.SessionChanged("https://subidas.example/sesion");
+            throw new CloudException("Se cortó la subida.");
+        }
+
         using var memory = new MemoryStream();
         content.CopyTo(memory);
         if (replaceETag is null)

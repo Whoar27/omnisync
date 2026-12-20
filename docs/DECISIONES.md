@@ -45,3 +45,5 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 16. **Arranque con Windows desactivado por defecto**, y solo para el usuario actual.
 17. **La actividad vive en Estado**, sin sección propia: mostraban casi lo mismo. El almacenamiento
     avisa desde el 70 % y en rojo desde el 90 %.
+18. **La sesión de subida se guarda en la base** (es una dirección temporal que solo permite subir ese
+    archivo) y se reanuda únicamente con el mismo contenido, destino y versión reemplazada.

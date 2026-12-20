@@ -93,7 +93,7 @@ public sealed class SyncStoreTests : IDisposable
         {
             old.Open();
             using var command = old.CreateCommand();
-            command.CommandText = "DROP TABLE activity; PRAGMA user_version = 1;";
+            command.CommandText = "DROP TABLE activity; DROP TABLE upload_session; PRAGMA user_version = 1;";
             command.ExecuteNonQuery();
         }
 

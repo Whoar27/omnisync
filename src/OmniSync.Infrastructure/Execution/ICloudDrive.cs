@@ -27,6 +27,12 @@ public sealed class CloudException : Exception
 public sealed record RemoteChanges(
     IReadOnlyList<RemoteNode> Changed, IReadOnlyList<string> RemovedIds, string Cursor, bool Reset = false);
 
+/// <summary>Lo que hace falta para continuar una subida grande y seguir su avance.</summary>
+/// <param name="ResumeUrl">Sesión de una subida anterior del mismo contenido, o null.</param>
+/// <param name="SessionChanged">Recibe la sesión nueva para guardarla, o null si dejó de servir.</param>
+/// <param name="Sent">Bytes que la nube ya confirmó.</param>
+public sealed record UploadTransfer(string? ResumeUrl, Action<string?> SessionChanged, Action<long>? Sent = null);
+
 /// <summary>La carpeta OmniSync y las de cada persona dentro de ella.</summary>
 public interface ICloudFolders
 {
@@ -53,7 +59,8 @@ public interface ICloudDrive
     Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken);
 
     /// <param name="replaceETag">Null para un archivo nuevo, que no debe existir.</param>
-    Task<RemoteNode> UploadAsync(string parentId, string name, Stream content, string? replaceETag, CancellationToken cancellationToken);
+    Task<RemoteNode> UploadAsync(
+        string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken);
 
     Task DownloadAsync(string id, Stream destination, CancellationToken cancellationToken);
 

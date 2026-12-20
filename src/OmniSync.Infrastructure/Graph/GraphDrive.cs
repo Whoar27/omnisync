@@ -123,7 +123,7 @@ public sealed class GraphDrive(
     }
 
     public async Task<RemoteNode> UploadAsync(
-        string parentId, string name, Stream content, string? replaceETag, CancellationToken cancellationToken)
+        string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
 
@@ -141,11 +141,24 @@ public sealed class GraphDrive(
         }
         else
         {
-            var body = new JsonObject { ["item"] = new JsonObject { [Conflict] = behavior } };
-            using var response = await SendAsync(
-                () => Request(HttpMethod.Post, $"{target}/createUploadSession", Json(body), replaceETag), cancellationToken);
-            var session = await ReadAsync(response, cancellationToken);
-            result = await UploadFragmentsAsync(session.GetProperty("uploadUrl").GetString()!, content, cancellationToken);
+            var url = transfer?.ResumeUrl;
+            var offset = url is null ? null : await ReceivedAsync(url, cancellationToken);
+            if (url is null || offset is null)
+            {
+                var body = new JsonObject { ["item"] = new JsonObject { [Conflict] = behavior } };
+                using var response = await SendAsync(
+                    () => Request(HttpMethod.Post, $"{target}/createUploadSession", Json(body), replaceETag), cancellationToken);
+                url = (await ReadAsync(response, cancellationToken)).GetProperty("uploadUrl").GetString()!;
+                offset = 0;
+
+                // Lo que cabe en un fragmento se vuelve a enviar entero: no hay nada que reanudar.
+                if (content.Length > FragmentSize)
+                {
+                    transfer?.SessionChanged(url);
+                }
+            }
+
+            result = await UploadFragmentsAsync(url, content, offset.Value, transfer, cancellationToken);
         }
 
         var node = Node(result);
@@ -318,10 +331,38 @@ public sealed class GraphDrive(
         return Node(await ReadAsync(response, cancellationToken));
     }
 
-    private async Task<JsonElement> UploadFragmentsAsync(string url, Stream content, CancellationToken cancellationToken)
+    /// <summary>Cuánto tiene la nube de una subida anterior; null si esa sesión ya no sirve.</summary>
+    private async Task<long?> ReceivedAsync(string url, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.GetAsync(new Uri(url), cancellationToken);
+            if (IsTransient(response.StatusCode))
+            {
+                throw Rejected(response); // La sesión se conserva para otro intento.
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var session = await ReadAsync(response, cancellationToken);
+            return session.TryGetProperty("nextExpectedRanges", out var ranges) && ranges.GetArrayLength() > 0
+                ? NextOffset(session)
+                : null;
+        }
+        catch (Exception error) when (IsNetwork(error, cancellationToken))
+        {
+            throw new CloudException("No se pudo consultar la subida anterior.", error);
+        }
+    }
+
+    private async Task<JsonElement> UploadFragmentsAsync(
+        string url, Stream content, long offset, UploadTransfer? transfer, CancellationToken cancellationToken)
     {
         var buffer = new byte[(int)Math.Min(FragmentSize, content.Length)];
-        var (offset, failures) = (0L, 0);
+        var failures = 0;
         while (true)
         {
             content.Position = offset;
@@ -345,11 +386,13 @@ public sealed class GraphDrive(
                 {
                     offset = NextOffset(await ReadAsync(response, cancellationToken));
                     failures = 0;
+                    transfer?.Sent?.Invoke(offset);
                     continue;
                 }
 
                 if (!IsTransient(response.StatusCode) && response.StatusCode != HttpStatusCode.RequestedRangeNotSatisfiable)
                 {
+                    transfer?.SessionChanged(null);
                     throw Rejected(response);
                 }
             }

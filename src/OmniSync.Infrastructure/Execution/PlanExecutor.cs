@@ -126,9 +126,28 @@ public sealed class PlanExecutor(
                 {
                     Require(Hash(stream) == op.Local!.Content, "El archivo cambió desde que se planificó.");
                     stream.Position = 0;
-                    node = await cloud.UploadAsync(ParentId(op.Path, ids), Name(op.Path), stream, op.Remote?.ETag, token);
+                    var parent = ParentId(op.Path, ids);
+                    var content = op.Local!.Content!.Value;
+
+                    // Solo se continúa una subida anterior del mismo contenido hacia el mismo destino.
+                    var target = $"{parent}|{op.Remote?.ETag}";
+                    var transfer = new UploadTransfer(
+                        store.GetUploadSession(pair.Id, op.Path, content, target),
+                        url =>
+                        {
+                            if (url is null)
+                            {
+                                store.ForgetUploadSession(pair.Id, op.Path);
+                            }
+                            else
+                            {
+                                store.SaveUploadSession(pair.Id, op.Path, content, target, url);
+                            }
+                        });
+                    node = await cloud.UploadAsync(parent, Name(op.Path), stream, op.Remote?.ETag, transfer, token);
                 }
 
+                store.ForgetUploadSession(pair.Id, op.Path);
                 Require(node.Content == op.Local.Content, "La nube no recibió el mismo contenido.");
                 ids[op.Path] = node.Id;
                 Confirm(journal, op, new BaseItem(op.Path, ItemKind.File, node.Id, FileIdentity.TryGet(full), node.Content), node);

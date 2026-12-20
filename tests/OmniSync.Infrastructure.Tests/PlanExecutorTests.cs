@@ -149,6 +149,28 @@ public sealed class PlanExecutorTests : IDisposable
 
     public void Dispose() => _rig.Dispose();
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cut_upload_is_resumed_only_if_the_file_did_not_change(bool changed)
+    {
+        using var rig = new Rig();
+        rig.Write("grande.bin", "contenido");
+        rig.Cloud.CutUpload = true;
+        await rig.Executor.ExecuteAsync(rig.Plan(), default);
+        if (changed)
+        {
+            rig.Write("grande.bin", "otro contenido");
+        }
+
+        rig.Store.Dispose();
+        rig.Reopen();
+        await rig.Sync();
+
+        Assert.Equal(changed ? null : "https://subidas.example/sesion", rig.Cloud.ResumedFrom);
+        Assert.Single(rig.Cloud.Nodes);
+    }
+
     [Fact]
     public async Task Both_sides_end_up_equal_after_changes_of_every_kind()
     {

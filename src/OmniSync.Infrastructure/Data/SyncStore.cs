@@ -20,7 +20,10 @@ public sealed record PendingOperation(long Id, OperationType Type, string Path, 
 /// </summary>
 public sealed class SyncStore : IDisposable
 {
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
+
+    // Microsoft descarta las sesiones de subida a los pocos días.
+    private static readonly TimeSpan UploadKept = TimeSpan.FromDays(7);
     private const int ActivityKept = 500;
 
     private readonly SqliteConnection _connection;
@@ -100,24 +103,36 @@ public sealed class SyncStore : IDisposable
                 transaction.Commit();
             }
 
+            // Antes de migrar una base con datos se guarda una copia.
+            if (version > 0 && version < SchemaVersion)
+            {
+                using var copy = connection.CreateCommand();
+                copy.CommandText = "VACUUM INTO $f";
+                copy.Parameters.AddWithValue(
+                    "$f", $"{file}.v{version}-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture));
+                copy.ExecuteNonQuery();
+            }
+
             if (version < 2)
             {
-                // Antes de migrar una base con datos se guarda una copia.
-                if (version == 1)
-                {
-                    using var copy = connection.CreateCommand();
-                    copy.CommandText = "VACUUM INTO $f";
-                    copy.Parameters.AddWithValue(
-                        "$f", file + ".v1-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture));
-                    copy.ExecuteNonQuery();
-                }
-
                 using var transaction = connection.BeginTransaction();
                 Run(connection, """
                     CREATE TABLE activity (
                         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, folder TEXT NOT NULL,
                         type INTEGER NOT NULL, path TEXT NOT NULL);
                     PRAGMA user_version = 2;
+                    """);
+                transaction.Commit();
+            }
+
+            if (version < 3)
+            {
+                using var transaction = connection.BeginTransaction();
+                Run(connection, """
+                    CREATE TABLE upload_session (
+                        pair TEXT, key TEXT, size INTEGER NOT NULL, hash TEXT NOT NULL, target TEXT NOT NULL,
+                        url TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (pair, key));
+                    PRAGMA user_version = 3;
                     """);
                 transaction.Commit();
             }
@@ -232,6 +247,24 @@ public sealed class SyncStore : IDisposable
         r => new PendingOperation(r.GetInt64(0), (OperationType)r.GetInt32(1), r.GetString(2), Text(r, 3)),
         ("$p", pair));
 
+    // ---- Subidas a medias ----
+
+    /// <param name="content">Lo que se va a subir ahora: si cambió, la sesión no sirve.</param>
+    /// <param name="target">Carpeta de destino y versión que se reemplaza.</param>
+    public string? GetUploadSession(string pair, string path, FileContent content, string target) => Query(
+        "SELECT url FROM upload_session WHERE pair = $p AND key = $k AND size = $s AND hash = $h AND target = $t AND created > $c",
+        r => r.GetString(0),
+        ("$p", pair), ("$k", Key(path)), ("$s", content.Size), ("$h", content.Hash), ("$t", target),
+        ("$c", (DateTimeOffset.UtcNow - UploadKept).ToUnixTimeSeconds())).SingleOrDefault();
+
+    public void SaveUploadSession(string pair, string path, FileContent content, string target, string url) => Execute(
+        "INSERT OR REPLACE INTO upload_session VALUES ($p, $k, $s, $h, $t, $u, $c)",
+        ("$p", pair), ("$k", Key(path)), ("$s", content.Size), ("$h", content.Hash), ("$t", target), ("$u", url),
+        ("$c", DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+
+    public void ForgetUploadSession(string pair, string path) =>
+        Execute("DELETE FROM upload_session WHERE pair = $p AND key = $k", ("$p", pair), ("$k", Key(path)));
+
     // ---- Actividad ----
 
     public void AddActivity(ActivityEntry entry) => InTransaction(() =>
@@ -296,7 +329,7 @@ public sealed class SyncStore : IDisposable
     /// </summary>
     public void ResetPair(string pair) => InTransaction(() =>
     {
-        foreach (var table in (string[])["base_item", "remote_node", "remote_cursor", "cycle"])
+        foreach (var table in (string[])["base_item", "remote_node", "remote_cursor", "cycle", "upload_session"])
         {
             Execute($"DELETE FROM {table} WHERE pair = $p", ("$p", pair));
         }

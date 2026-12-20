@@ -140,7 +140,7 @@ public sealed class GraphDriveTests
             };
         });
 
-        var node = await drive.UploadAsync("raiz", "año #1.bin", new MemoryStream(new byte[size]), "v1", default);
+        var node = await drive.UploadAsync("raiz", "año #1.bin", new MemoryStream(new byte[size]), "v1", null, default);
 
         Assert.Equal(size, node.Content!.Value.Size);
         Assert.Equal($"{Api}/items/raiz:/a%C3%B1o%20%231.bin:/createUploadSession", handler.Requests[0].Url);
@@ -170,5 +170,40 @@ public sealed class GraphDriveTests
 
         Assert.Equal("datos", Encoding.UTF8.GetString(destination.ToArray()));
         Assert.False(handler.Requests[^1].WithToken);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_previous_upload_session_is_continued_only_while_it_lives(bool alive)
+    {
+        const int size = GraphDrive.FragmentSize + 100;
+        var sessions = new List<string?>();
+        var (drive, handler) = Create(r =>
+        {
+            if (r.Url.Contains("createUploadSession", StringComparison.Ordinal))
+            {
+                return Json("""{"uploadUrl":"https://subidas.example/nueva"}""");
+            }
+
+            if (r.Method == HttpMethod.Get)
+            {
+                return alive
+                    ? Json($$"""{"nextExpectedRanges":["{{GraphDrive.FragmentSize}}-"]}""")
+                    : new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            return r.Range!.EndsWith($"{size - 1}/{size}", StringComparison.Ordinal)
+                ? Json(FileJson("1", "grande.bin", size), HttpStatusCode.Created)
+                : Json($$"""{"nextExpectedRanges":["{{GraphDrive.FragmentSize}}-"]}""", HttpStatusCode.Accepted);
+        });
+
+        await drive.UploadAsync(
+            "raiz", "grande.bin", new MemoryStream(new byte[size]), null,
+            new UploadTransfer("https://subidas.example/anterior", sessions.Add), default);
+
+        Assert.Equal(alive ? 0 : 1, handler.Requests.Count(r => r.Url.Contains("createUploadSession", StringComparison.Ordinal)));
+        Assert.Equal(alive ? 1 : 2, handler.Requests.Count(r => r.Method == HttpMethod.Put));
+        Assert.Equal(alive ? [] : ["https://subidas.example/nueva"], sessions);
     }
 }

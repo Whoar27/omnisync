@@ -40,7 +40,7 @@ internal sealed class HangingCloud(RemoteNode node, byte[] bytes, string signal)
     }
 
     public async Task<RemoteNode> UploadAsync(
-        string parentId, string name, Stream content, string? replaceETag, CancellationToken cancellationToken)
+        string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken)
     {
         await content.CopyToAsync(Stream.Null, cancellationToken);
         await Hang();

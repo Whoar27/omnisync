@@ -6,10 +6,12 @@
                 <Button DockPanel.Dock="Right" Content="{Binding PauseText}" Click="OnPause" Margin="0,0,8,0" />
             </DockPanel>
         </Border>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="28,24,28,10">
-                <TextBlock Style="{StaticResource Title}" Text="{Binding Summary}" />
-                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,16" Text="{Binding Current}" />
+
+        <!-- El resumen y el título de la lista no se desplazan. -->
+        <StackPanel DockPanel.Dock="Top" Margin="28,24,28,0">
+            <TextBlock Style="{StaticResource Title}" Text="{Binding Summary}" />
+            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,16" Text="{Binding Current}" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="260">
                 <ItemsControl ItemsSource="{Binding Attention}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -17,7 +19,12 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Style="{StaticResource SectionTitle}" Text="Actividad reciente" />
+            </ScrollViewer>
+            <TextBlock Style="{StaticResource SectionTitle}" Text="Actividad reciente" />
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="28,0,28,10">
                 <TextBlock Style="{StaticResource Muted}" Text="Aquí aparecerán los archivos que se sincronicen."
                            Visibility="{Binding NoActivityVisibility}" />
                 <ContentControl Content="{Binding Transfer}" ContentTemplate="{StaticResource TransferTemplate}"

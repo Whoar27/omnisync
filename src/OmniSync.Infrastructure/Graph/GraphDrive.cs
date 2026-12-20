@@ -281,11 +281,14 @@ public sealed class GraphDrive(
             throw new CloudException(response.StatusCode switch
             {
                 HttpStatusCode.NotFound => "Ya no se puede recuperar.",
+                HttpStatusCode.BadRequest when code == "invalidRequest" => "Ya no se puede recuperar.",
                 HttpStatusCode.InsufficientStorage => "No hay espacio en la cuenta.",
                 _ => $"No se pudo restaurar ({(int)response.StatusCode} {code}).",
             })
             {
-                Missing = response.StatusCode == HttpStatusCode.NotFound,
+                // Un elemento ya borrado para siempre a veces responde 400 invalidRequest en lugar de 404.
+                Missing = response.StatusCode == HttpStatusCode.NotFound
+                    || (response.StatusCode == HttpStatusCode.BadRequest && code == "invalidRequest"),
             };
         }
     }

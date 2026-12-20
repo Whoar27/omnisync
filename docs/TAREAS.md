@@ -13,8 +13,8 @@ Ninguna.
 
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
-- [ ] Icono propio, iniciar con Windows y notificaciones.
-- [ ] Mostrar el progreso de cada archivo y un historial de actividad.
+- [ ] Icono propio e iniciar con Windows.
+- [ ] Porcentaje de avance en archivos grandes y abrir un archivo desde la actividad.
 - [ ] Vigilancia de cambios en las carpetas.
 - [ ] Instalador y actualizaciones con Velopack.
 - [ ] Modo oscuro y modo automático según Windows (después de completar la interfaz en claro).
@@ -28,6 +28,7 @@ Ninguna.
 - [x] Inicio de sesión de Microsoft para la aplicación.
 - [x] Carpetas por usuario (`OmniSync/<usuario>/<carpeta>`) y motor para varias carpetas.
 - [x] Interfaz en modo claro: inicio de sesión, persona, carpetas, estado y bandeja.
+- [x] Resultado de cada sincronización, actividad reciente, panel junto al reloj y avisos.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

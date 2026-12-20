@@ -1,0 +1,34 @@
+<Window x:Class="OmniSync.App.TrayFlyout"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OmniSync" Width="360" Height="460"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        Background="{DynamicResource Brush.Window}"
+        TextElement.Foreground="{DynamicResource Brush.Text}">
+    <Border BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="16,14,16,10">
+                <TextBlock Style="{StaticResource Body}" FontSize="16" FontWeight="SemiBold" Text="{Binding Summary}" />
+                <TextBlock Style="{StaticResource Muted}" Text="{Binding Current}" TextTrimming="CharacterEllipsis"
+                           TextWrapping="NoWrap" />
+            </StackPanel>
+
+            <Border DockPanel.Dock="Bottom" Padding="16,10" BorderThickness="0,1,0,0"
+                    Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}">
+                <DockPanel LastChildFill="False">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Abrir OmniSync" Click="OnOpen" />
+                    <Button DockPanel.Dock="Right" Content="Sincronizar" Click="OnSync" Margin="0,0,8,0" />
+                    <Button DockPanel.Dock="Left" Content="{Binding PauseText}" Click="OnPause" />
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="16,0,8,8">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Muted}" Text="Aquí aparecerán los archivos que se sincronicen."
+                               Visibility="{Binding NoActivityVisibility}" />
+                    <ItemsControl ItemsSource="{Binding Activity}" ItemTemplate="{DynamicResource ActivityTemplate}" />
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

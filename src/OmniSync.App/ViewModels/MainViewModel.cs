@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using OmniSync.Infrastructure.Auth;
+using OmniSync.Infrastructure.Data;
 using OmniSync.Infrastructure.Engine;
 
 namespace OmniSync.App.ViewModels;
@@ -97,6 +99,15 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     public ObservableCollection<FolderChoice> Choices { get; } = [];
 
     public ObservableCollection<FolderRow> Folders { get; } = [];
+
+    public ObservableCollection<ActivityRow> Activity { get; } = [];
+
+    public Visibility NoActivityVisibility => Activity.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>El archivo en curso, o la cuenta si no se está sincronizando.</summary>
+    public string Current =>
+        Folders.Select(f => f.Current).FirstOrDefault(c => c.Length > 0)
+        ?? (Person.Length == 0 ? "Sin configurar" : $"{Person} · {AccountName}");
 
     public async Task StartAsync()
     {
@@ -250,6 +261,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         if (service is not null)
         {
             Show(service.Status);
+            ShowActivity(service.Activity);
         }
     }
 
@@ -261,6 +273,18 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         Raise(nameof(Summary));
         Raise(nameof(Paused));
         Raise(nameof(PauseText));
+        Raise(nameof(Current));
+    }
+
+    public void ShowActivity(IReadOnlyList<ActivityEntry> entries)
+    {
+        Activity.Clear();
+        foreach (var entry in entries)
+        {
+            Activity.Add(new ActivityRow(entry));
+        }
+
+        Raise(nameof(NoActivityVisibility));
     }
 
     public void Dispose() => _sync.Dispose();

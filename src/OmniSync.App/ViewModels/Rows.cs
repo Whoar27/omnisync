@@ -45,12 +45,16 @@ public sealed class FolderRow(FolderStatus status)
 
     public string StateText => status.State switch
     {
-        FolderState.Syncing => "Sincronizando…",
-        FolderState.UpToDate => "Al día · " + status.LastSync?.ToString("t", CultureInfo.CurrentCulture),
+        FolderState.Syncing => "Sincronizando… " + status.Detail,
+        FolderState.UpToDate => "Al día · " + status.LastSync?.ToString("t", CultureInfo.CurrentCulture)
+            + (status.Detail is null ? "" : " · " + status.Detail),
         FolderState.NeedsConfirmation => "Espera tu decisión",
         FolderState.Problem => "Necesita atención",
         _ => "Pendiente",
     };
+
+    /// <summary>Lo que se está haciendo ahora mismo; vacío si no se sincroniza.</summary>
+    public string Current => status.State == FolderState.Syncing ? $"{Name}: {status.Detail}" : "";
 
     public string Message => status.Message ?? "";
 

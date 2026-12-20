@@ -5,6 +5,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using OmniSync.App.ViewModels;
+using OmniSync.Core.Sync;
+using OmniSync.Infrastructure.Data;
 using OmniSync.Infrastructure.Engine;
 
 namespace OmniSync.App;
@@ -34,6 +36,18 @@ internal static class Screenshots
             new FolderStatus(Folder("Videos"), FolderState.Problem, "La carpeta no existe o el disco no está conectado."),
         ]);
 
+        model.ShowActivity(
+        [
+            new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.Upload, "informes/presupuesto 2026.xlsx"),
+            new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.Download, "notas.txt"),
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg"),
+        ]);
+
+        var flyout = new TrayFlyout(model, () => { }) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
+        flyout.Show();
+        flyout.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Write(flyout, Path.Combine(folder, "5-Bandeja.png"));
+
         var window = new MainWindow(model) { ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
         window.Show();
         foreach (var step in Enum.GetValues<Screen>())
@@ -41,15 +55,19 @@ internal static class Screenshots
             model.Step = step;
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
-            var client = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
-            var image = new RenderTargetBitmap(
-                (int)client.ActualWidth, (int)client.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-            image.Render(client);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            using var file = File.Create(Path.Combine(folder, $"{(int)step + 1}-{step}.png"));
-            encoder.Save(file);
+            Write(window, Path.Combine(folder, $"{(int)step + 1}-{step}.png"));
         }
+    }
+
+    private static void Write(Window window, string path)
+    {
+        var client = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
+        var image = new RenderTargetBitmap((int)client.ActualWidth, (int)client.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        image.Render(client);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(path);
+        encoder.Save(file);
     }
 }
 #endif

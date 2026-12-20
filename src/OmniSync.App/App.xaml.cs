@@ -28,6 +28,9 @@ public partial class App : Application, IDisposable
     private MainViewModel? _model;
     private Forms.NotifyIcon? _tray;
     private bool _exiting;
+    private bool _refreshQueued;
+    private TrayFlyout? _flyout;
+    private HashSet<string> _alerted = [];
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -75,7 +78,8 @@ public partial class App : Application, IDisposable
         _showWait = ThreadPool.RegisterWaitForSingleObject(
             _show, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
 
-        _service!.Changed += (_, _) => Dispatcher.BeginInvoke(_model.Refresh);
+        _flyout = new TrayFlyout(_model, ShowWindow);
+        _service!.Changed += (_, _) => Dispatcher.BeginInvoke(QueueRefresh);
         var timer = new DispatcherTimer { Interval = Interval };
         timer.Tick += async (_, _) => await _model.SyncAsync();
         timer.Start();
@@ -128,6 +132,42 @@ public partial class App : Application, IDisposable
         return new MainViewModel(_service, account);
     }
 
+    // Con muchos archivos llegan muchos avisos seguidos: se atienden juntos.
+    private void QueueRefresh()
+    {
+        if (_refreshQueued)
+        {
+            return;
+        }
+
+        _refreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _refreshQueued = false;
+            _model!.Refresh();
+            UpdateTray();
+        });
+    }
+
+    private void UpdateTray()
+    {
+        _tray!.Text = "OmniSync: " + _model!.Summary;
+
+        // Un aviso cuando algo pasa a necesitar atención, no en cada ciclo.
+        var attention = _model.Folders
+            .Where(f => f.State is FolderState.Problem or FolderState.NeedsConfirmation)
+            .ToList();
+        if (attention.FirstOrDefault(f => !_alerted.Contains(f.Id)) is { } folder)
+        {
+            _tray.ShowBalloonTip(5000, folder.Name, folder.Message, Forms.ToolTipIcon.Warning);
+        }
+
+        if (!_model.Folders.Any(f => f.State == FolderState.Syncing))
+        {
+            _alerted = attention.Select(f => f.Id).ToHashSet();
+        }
+    }
+
     private void CreateTray()
     {
         var menu = new Forms.ContextMenuStrip();
@@ -142,7 +182,14 @@ public partial class App : Application, IDisposable
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _tray.DoubleClick += (_, _) => ShowWindow();
+        _tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left)
+            {
+                _flyout?.Toggle();
+            }
+        };
+        _tray.BalloonTipClicked += (_, _) => ShowWindow();
     }
 
     // Cerrar la ventana la deja en la bandeja: la sincronización sigue.

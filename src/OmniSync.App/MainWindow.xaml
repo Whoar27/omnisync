@@ -216,7 +216,14 @@
                         </TextBlock>
                     </StackPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Folders}" ItemTemplate="{StaticResource FolderTemplate}" />
+                        <StackPanel>
+                            <ItemsControl ItemsSource="{Binding Folders}" ItemTemplate="{StaticResource FolderTemplate}" />
+                            <TextBlock Style="{StaticResource Body}" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,8"
+                                       Text="Actividad reciente" />
+                            <TextBlock Style="{StaticResource Muted}" Text="Aquí aparecerán los archivos que se sincronicen."
+                                       Visibility="{Binding NoActivityVisibility}" />
+                            <ItemsControl ItemsSource="{Binding Activity}" ItemTemplate="{DynamicResource ActivityTemplate}" />
+                        </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
             </Grid>

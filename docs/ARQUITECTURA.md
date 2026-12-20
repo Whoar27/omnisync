@@ -18,7 +18,8 @@
 SQLite en `%LOCALAPPDATA%\OmniSync\`, con `journal_mode=WAL`, `synchronous=FULL` y claves foráneas.
 Tablas actuales: `base_item` (último estado sincronizado), `remote_node` y `remote_cursor` (la nube por
 identificadores), `hash_cache` y `operation` (diario). El esquema lleva versión; al añadir la primera
-migración habrá que copiar la base antes. Faltan los pares, la actividad y los ajustes.
+migración habrá que copiar la base antes. La actividad reciente está en `activity` (esquema 2; antes de migrar se guarda una copia).
+Las carpetas y ajustes van en `config.json`.
 
 El escáner reutiliza el hash guardado si no cambiaron tamaño, fecha ni identificador. Un cambio que
 conserve los tres pasaría desapercibido, así que **el ejecutor debe volver a calcular el hash antes de

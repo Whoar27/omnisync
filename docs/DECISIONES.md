@@ -52,3 +52,5 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 20. **El temporal de una descarga se nombra por el contenido esperado** y se conserva al
     interrumpirse. Se borra si cambia la versión, si está mal o, sin nada pendiente, al abrir la app.
 21. **El panel junto al reloj no tiene pie** (pedido del dueño): sus acciones van en el engranaje.
+22. **Sin enlaces a OneDrive en la web** (los usuarios no tienen acceso). Reemplaza en parte la 15:
+    Archivos ya permite borrar, siempre a la Papelera de Windows, y el motor lo propaga.

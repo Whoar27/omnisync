@@ -16,7 +16,6 @@
                                 <MenuItem Header="Abrir OmniSync" Tag="&#xE80F;" Click="OnOpen" />
                                 <MenuItem Header="Sincronizar ahora" Tag="&#xE895;" Click="OnSync" />
                                 <MenuItem x:Name="PauseItem" Click="OnPause" />
-                                <MenuItem Header="Ver en OneDrive en la web" Tag="&#xE753;" Click="OnWeb" />
                                 <MenuItem Header="Configuración" Tag="&#xE713;" Click="OnSettings" />
                                 <MenuItem Header="Salir de OmniSync" Tag="&#xE7E8;" Click="OnQuit" />
                             </ContextMenu>

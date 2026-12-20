@@ -92,7 +92,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         service?.Config.Folders.FirstOrDefault(f => string.Equals(f.LocalPath, root, StringComparison.OrdinalIgnoreCase))
             is { } folder
             ? service.IsSynced(folder.Id, path, size, modified)
-            : SampleState?.Invoke(path));
+            : SampleState?.Invoke(path), new WindowsRecycleBin().TryRecycle);
 
     public string StorageText
     {

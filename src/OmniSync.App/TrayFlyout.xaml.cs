@@ -101,12 +101,6 @@ public partial class TrayFlyout : Window
         _openMain();
     }
 
-    private void OnWeb(object sender, RoutedEventArgs e)
-    {
-        HideFlyout();
-        Shell.Open("https://onedrive.live.com/");
-    }
-
     private void OnQuit(object sender, RoutedEventArgs e) => _quit();
 
     private async void OnSync(object sender, RoutedEventArgs e) => await _model.SyncAsync();

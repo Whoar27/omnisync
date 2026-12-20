@@ -2,13 +2,23 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Windows;
 using System.Windows.Media;
 using OmniSync.Core.Sync;
 
 namespace OmniSync.App.ViewModels;
 
-public sealed class FileEntry(string name, string path, bool isFolder, string detail, bool? synced = null)
+public sealed class FileEntry(string name, string path, bool isFolder, bool? synced = null)
 {
+    public string Size { get; init; } = "";
+
+    public string Modified { get; init; } = "";
+
+    /// <summary>Solo en la lista de carpetas sincronizadas, que no se borran desde aquí.</summary>
+    public string Location { get; init; } = "";
+
+    public Visibility DeleteVisibility => Location.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
     public string State => synced switch { true => "Sincronizado", false => "Pendiente", null => "" };
 
     public bool IsSynced => synced == true;
@@ -19,14 +29,15 @@ public sealed class FileEntry(string name, string path, bool isFolder, string de
 
     public bool IsFolder { get; } = isFolder;
 
-    public string Detail { get; } = detail;
-
     public ImageSource? Image => FileIcons.For(Name, IsFolder);
 }
 
-/// <summary>Recorre las carpetas sincronizadas. Solo mira: no cambia ni borra nada.</summary>
+/// <summary>
+/// Recorre las carpetas sincronizadas. Lo único que cambia es enviar a la Papelera lo que se pida.
+/// </summary>
 /// <param name="synced">Dice si algo de una carpeta raíz está sincronizado; null si aún no se sabe.</param>
-public sealed class FileBrowser(Func<string, string, long, long, bool?>? synced = null) : INotifyPropertyChanged
+public sealed class FileBrowser(
+    Func<string, string, long, long, bool?>? synced = null, Func<string, bool>? recycle = null) : INotifyPropertyChanged
 {
     private readonly List<(string Name, string Path)> _roots = [];
 
@@ -42,6 +53,34 @@ public sealed class FileBrowser(Func<string, string, long, long, bool?>? synced 
     public string Note { get; private set; } = "";
 
     public bool CanGoUp => _current.Length > 0;
+
+    public Visibility InsideVisibility => CanGoUp ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility RootsVisibility => CanGoUp ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>False si no se pudo: entonces no se ha borrado.</summary>
+    public bool Delete(FileEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        if (!CanGoUp || recycle is null)
+        {
+            return false;
+        }
+
+        bool done;
+        try
+        {
+            done = recycle(entry.Path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            done = false;
+        }
+
+        Reload();
+        return done;
+    }
 
     public void SetRoots(IEnumerable<(string Name, string Path)> roots)
     {
@@ -125,7 +164,7 @@ public sealed class FileBrowser(Func<string, string, long, long, bool?>? synced 
     {
         if (_current.Length == 0)
         {
-            return _roots.Select(r => new FileEntry(r.Name, r.Path, true, r.Path));
+            return _roots.Select(r => new FileEntry(r.Name, r.Path, true) { Location = r.Path });
         }
 
         var root = _roots.FirstOrDefault(r => IsInside(_current, r.Path)).Path;
@@ -137,16 +176,17 @@ public sealed class FileBrowser(Func<string, string, long, long, bool?>? synced 
                 i.Name,
                 i.FullName,
                 i is DirectoryInfo,
-                i is FileInfo file
-                    ? $"{Sizes.Text(file.Length)} · {file.LastWriteTime.ToString("g", CultureInfo.CurrentCulture)}"
-                    : "",
                 root is null
                     ? null
                     : synced?.Invoke(
                         root,
                         System.IO.Path.GetRelativePath(root, i.FullName),
                         i is FileInfo sized ? sized.Length : 0,
-                        i.LastWriteTimeUtc.Ticks)))
+                        i.LastWriteTimeUtc.Ticks))
+            {
+                Size = i is FileInfo file ? Sizes.Text(file.Length) : "",
+                Modified = i.LastWriteTime.ToString("g", CultureInfo.CurrentCulture),
+            })
             .ToList();
     }
 }

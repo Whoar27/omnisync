@@ -36,3 +36,10 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 13. **Cada carpeta es un par independiente** con un identificador nuevo en cada alta. Quitarla no borra
     nada; volver a añadirla empieza sin historia. No se admiten carpetas solapadas ni del sistema.
     Dos equipos de la misma persona con carpetas del mismo nombre comparten la carpeta en la nube.
+14. **Los avisos de cambios solo adelantan la sincronización.** Tras 3 segundos de calma se lanza un
+    ciclo normal; la revisión de cada minuto se mantiene. Lo que se sincroniza sale siempre de
+    escanear, así que un aviso perdido no pierde nada.
+15. **Archivos y Papelera solo muestran.** Archivos recorre las copias locales sin modificarlas.
+    Papelera lista los borrados sincronizados y abre la de Windows o OneDrive en la web para
+    recuperar: restaurar desde la app no está implementado.
+16. **Arranque con Windows desactivado por defecto**, y solo para el usuario actual.

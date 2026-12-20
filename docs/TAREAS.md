@@ -10,7 +10,6 @@ Ninguna.
 
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
-- [ ] Porcentaje de avance en archivos grandes y abrir un archivo desde la actividad.
 - [ ] Estado de sincronización de cada archivo en la sección Archivos.
 - [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede
       coincidir con la carpeta de datos `%LOCALAPPDATA%\OmniSync`, o desinstalar borraría la base.
@@ -35,6 +34,7 @@ Ninguna.
 - [x] Actividad unida a Estado: eran casi lo mismo.
 - [x] Papelera desactivada o sin sitio: se comprueba antes y no se borra (probado simulando los ajustes).
 - [x] Una subida grande interrumpida continúa donde iba, si el archivo no cambió.
+- [x] Porcentaje en archivos grandes y abrir un archivo desde la actividad.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

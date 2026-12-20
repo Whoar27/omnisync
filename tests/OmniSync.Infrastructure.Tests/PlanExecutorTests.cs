@@ -172,6 +172,21 @@ public sealed class PlanExecutorTests : IDisposable
     }
 
     [Fact]
+    public async Task Large_transfers_report_how_far_they_are()
+    {
+        using var rig = new Rig();
+        rig.Cloud.Add(FakeCloud.RootId, "grande.bin", new byte[10 * 1024 * 1024]);
+        var seen = new List<int>();
+        var executor = new PlanExecutor(
+            rig.Store, rig.Cloud, rig, new SyncPairContext("par", rig.Root, FakeCloud.RootId),
+            percent: (_, value) => seen.Add(value));
+
+        await executor.ExecuteAsync(rig.Plan(), default);
+
+        Assert.Equal([50, 100], seen);
+    }
+
+    [Fact]
     public async Task Both_sides_end_up_equal_after_changes_of_every_kind()
     {
         _rig.Write("docs/a.txt", "local");

@@ -14,11 +14,12 @@ public sealed class SyncRunner(
     IRecycleBin recycleBin,
     SyncPairContext pair,
     string deviceName,
-    Action<SyncOperation, bool>? progress = null)
+    Action<SyncOperation, bool>? progress = null,
+    Action<SyncOperation, int>? percent = null)
 {
     private const int MaxRounds = 30;
 
-    private readonly PlanExecutor _executor = new(store, cloud, recycleBin, pair, progress);
+    private readonly PlanExecutor _executor = new(store, cloud, recycleBin, pair, progress, percent);
 
     public async Task<CycleResult> RunAsync(
         IReadOnlySet<string>? approvedDeletions = null, CancellationToken cancellationToken = default)

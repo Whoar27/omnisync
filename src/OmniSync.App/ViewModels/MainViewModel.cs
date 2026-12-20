@@ -287,6 +287,9 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public void CancelChoices() => Step = Screen.Status;
 
+    private ActivityRow Row(ActivityEntry entry) => new(
+        entry, service?.Config.Folders.FirstOrDefault(f => f.Name == entry.Folder)?.LocalPath);
+
     public async Task LoadStorageAsync()
     {
         if (service is null)
@@ -448,13 +451,13 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         Activity.Clear();
         foreach (var entry in entries)
         {
-            Activity.Add(new ActivityRow(entry));
+            Activity.Add(Row(entry));
         }
 
         Trash.Clear();
         foreach (var entry in entries.Where(e => e.Type is OperationType.RecycleLocal or OperationType.RecycleRemote))
         {
-            Trash.Add(new ActivityRow(entry));
+            Trash.Add(Row(entry));
         }
 
         Raise(nameof(NoActivityVisibility));

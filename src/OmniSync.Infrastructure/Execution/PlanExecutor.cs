@@ -13,15 +13,20 @@ public sealed record ExecutionResult(int Done, IReadOnlyList<SyncIssue> Skipped)
 /// como se vio al planificar y solo cambia la base cuando terminó bien.
 /// </summary>
 /// <param name="progress">Avisa antes (false) y después (true) de cada operación que sale bien.</param>
+/// <param name="percent">Avance de las transferencias grandes, de 0 a 100.</param>
 public sealed class PlanExecutor(
     SyncStore store,
     ICloudDrive cloud,
     IRecycleBin recycleBin,
     SyncPairContext pair,
-    Action<SyncOperation, bool>? progress = null)
+    Action<SyncOperation, bool>? progress = null,
+    Action<SyncOperation, int>? percent = null)
 {
     private const string PartSuffix = ".omnisync-part";
     private const string OldSuffix = ".omnisync-old";
+
+    // Por debajo de esto termina antes de que dé tiempo a leer un porcentaje.
+    private const long PercentFrom = 8 * 1024 * 1024;
 
     private sealed class ChangedException(string message) : Exception(message);
 
@@ -143,7 +148,8 @@ public sealed class PlanExecutor(
                             {
                                 store.SaveUploadSession(pair.Id, op.Path, content, target, url);
                             }
-                        });
+                        },
+                        Percent(op, content.Size));
                     node = await cloud.UploadAsync(parent, Name(op.Path), stream, op.Remote?.ETag, transfer, token);
                 }
 
@@ -268,13 +274,33 @@ public sealed class PlanExecutor(
         var part = Temporary(target, journal, PartSuffix);
         await using (var stream = new FileStream(part, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
         {
-            await cloud.DownloadAsync(op.Remote!.RemoteId, stream, token);
+            var report = Percent(op, op.Remote!.Content?.Size ?? 0);
+            await cloud.DownloadAsync(
+                op.Remote.RemoteId, report is null ? stream : new ProgressStream(stream, report), token);
             stream.Flush(flushToDisk: true);
             stream.Position = 0;
             Require(Hash(stream) == op.Remote.Content, "La descarga llegó incompleta o distinta.");
         }
 
         return part;
+    }
+
+    private Action<long>? Percent(SyncOperation op, long size)
+    {
+        if (percent is null || size < PercentFrom)
+        {
+            return null;
+        }
+
+        var last = -1;
+        return done =>
+        {
+            var value = (int)Math.Min(100, done * 100 / size);
+            if (value != last)
+            {
+                percent(op, last = value);
+            }
+        };
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO;
+using System.Windows.Input;
 using System.Windows.Media;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Data;
@@ -6,8 +8,31 @@ using OmniSync.Infrastructure.Data;
 namespace OmniSync.App.ViewModels;
 
 /// <summary>Una línea de la actividad reciente.</summary>
-public sealed class ActivityRow(ActivityEntry entry)
+public sealed class ActivityRow(ActivityEntry entry, string? root = null)
 {
+    private ICommand? _open;
+
+    /// <summary>Abre el archivo, o su carpeta si ya no está. Lo borrado no se abre.</summary>
+    public ICommand Open => _open ??= new RelayCommand(
+        () => Shell.Open(Target!),
+        () => entry.Type is not (OperationType.RecycleLocal or OperationType.RecycleRemote) && Target is not null);
+
+    private string? Target
+    {
+        get
+        {
+            if (root is null)
+            {
+                return null;
+            }
+
+            var full = Path.GetFullPath(Path.Combine(root, entry.Path.TrimEnd('/')));
+            return Path.Exists(full) ? full
+                : Directory.Exists(Path.GetDirectoryName(full)) ? Path.GetDirectoryName(full)
+                : null;
+        }
+    }
+
     public string Name => entry.Path.TrimEnd('/').Split('/')[^1];
 
     public ImageSource? Image => FileIcons.For(Name, entry.Path.EndsWith('/'));

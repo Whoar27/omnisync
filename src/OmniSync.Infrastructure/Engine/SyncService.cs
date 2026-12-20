@@ -247,10 +247,19 @@ public sealed class SyncService(
             }
         }
 
+        void Percent(SyncOperation operation, int value)
+        {
+            if (Verb(operation.Type) is { } verb)
+            {
+                Report(syncing with { Detail = $"{verb} {operation.Path} · {value} %" });
+            }
+        }
+
         try
         {
             var runner = new SyncRunner(
-                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId), deviceName, Progress);
+                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId), deviceName,
+                Progress, Percent);
             _approved.Remove(folder.Id, out var approved);
 
             // El escaneo y la base son síncronos: fuera del hilo de la interfaz.

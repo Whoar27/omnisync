@@ -35,6 +35,30 @@ internal static class SandboxCheck
         Expect(false, HttpMethod.Patch, $"{Api}/drive/items/mio");
         Expect(false, HttpMethod.Get, "https://example.com/v1.0/me");
 
+        using var tree = new TreeSandbox(new HttpClientHandler(), "pruebas");
+        void Tree(bool allowed, HttpMethod method, string url, string? body = null, bool token = true)
+        {
+            if (tree.IsAllowed(method, new Uri(url), token, body) != allowed)
+            {
+                Console.WriteLine($"FALLO árbol {method} {url} (debía {(allowed ? "permitirse" : "bloquearse")})");
+                failures++;
+            }
+        }
+
+        const string Items = Api + "/drive/items/";
+        Tree(true, HttpMethod.Post, Items + "pruebas/children");
+        Tree(true, HttpMethod.Put, Items + "pruebas:/a.txt:/content");
+        Tree(false, HttpMethod.Delete, Items + "pruebas");
+        Tree(false, HttpMethod.Patch, Items + "pruebas", """{"parentReference":{"id":"pruebas"}}""");
+        Tree(false, HttpMethod.Get, Items + "ajeno");
+        Tree(false, HttpMethod.Delete, Items + "ajeno");
+        Tree(false, HttpMethod.Put, Items + "ajeno:/a.txt:/content");
+        Tree(false, HttpMethod.Put, Items + "pruebas:/%2E%2E:/content");
+        Tree(false, HttpMethod.Get, Api + "/drive/root/children");
+        Tree(false, HttpMethod.Get, Api + "/drive/root:/Documentos");
+        Tree(false, HttpMethod.Get, "https://example.com/v1.0/me/drive/items/pruebas");
+        Tree(false, HttpMethod.Put, "https://example.com/subida", token: false);
+
         Console.WriteLine(failures == 0 ? "Protección correcta." : $"{failures} fallos.");
         return failures == 0 ? 0 : 1;
     }

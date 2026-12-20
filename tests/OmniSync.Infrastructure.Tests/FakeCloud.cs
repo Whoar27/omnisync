@@ -75,6 +75,21 @@ internal sealed class FakeCloud : ICloudDrive
             ? node
             : throw new CloudException("La versión no coincide.");
 
+    /// <summary>La próxima consulta dirá que el cursor caducó.</summary>
+    public bool ExpireCursor { get; set; }
+
+    private readonly HashSet<string> _listed = [];
+
+    public Task<RemoteChanges> GetChangesAsync(string rootId, string? cursor, CancellationToken cancellationToken)
+    {
+        var removed = _listed.Except(Nodes.Keys).ToList();
+        _listed.Clear();
+        _listed.UnionWith(Nodes.Keys);
+        var reset = ExpireCursor;
+        ExpireCursor = false;
+        return Task.FromResult(new RemoteChanges([.. Nodes.Values], removed, "c" + ++_next, reset));
+    }
+
     public Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken)
     {
         RequireFree(parentId, name);

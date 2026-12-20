@@ -231,6 +231,18 @@ public sealed class SyncStore : IDisposable
     });
 
     /// <summary>
+    /// Olvida la nube y el estado base a la vez. Después nada puede darse por borrado: lo que solo
+    /// esté en un lado se copia al otro y lo distinto se conserva dos veces.
+    /// </summary>
+    public void ResetPair(string pair) => InTransaction(() =>
+    {
+        foreach (var table in (string[])["base_item", "remote_node", "remote_cursor", "cycle"])
+        {
+            Execute($"DELETE FROM {table} WHERE pair = $p", ("$p", pair));
+        }
+    });
+
+    /// <summary>
     /// Reconstruye las rutas desde la raíz del par. Si algún elemento no llega hasta ella, el listado
     /// está incompleto.
     /// </summary>

@@ -20,12 +20,21 @@ public sealed class CloudException : Exception
     }
 }
 
+/// <param name="Cursor">Desde dónde pedir los cambios la próxima vez.</param>
+/// <param name="Reset">
+/// El cursor anterior caducó y esto es el listado completo: ya no se puede saber qué se borró.
+/// </param>
+public sealed record RemoteChanges(
+    IReadOnlyList<RemoteNode> Changed, IReadOnlyList<string> RemovedIds, string Cursor, bool Reset = false);
+
 /// <summary>
 /// Operaciones sobre la nube. Las que cambian algo son condicionales: si la versión no coincide
 /// o el nombre ya existe, lanzan <see cref="CloudException"/> sin hacer nada.
 /// </summary>
 public interface ICloudDrive
 {
+    Task<RemoteChanges> GetChangesAsync(string rootId, string? cursor, CancellationToken cancellationToken);
+
     Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken);
 
     /// <param name="replaceETag">Null para un archivo nuevo, que no debe existir.</param>

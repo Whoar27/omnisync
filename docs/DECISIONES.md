@@ -28,3 +28,5 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 
 10. **La versión local reemplazada va a la Papelera de Windows.** Aunque OneDrive guarde historial,
     la regla 1 no admite excepciones. Sin papelera disponible, se queda como copia `-anterior`.
+11. **Cursor caducado: se olvida el estado base.** Al no saber qué se borró, se copia lo que falte en
+    cada lado y lo distinto se conserva dos veces. Puede reaparecer algo borrado; nunca se pierde.

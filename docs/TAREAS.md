@@ -9,8 +9,8 @@ Ninguna.
 ## Pendientes
 - [ ] Probar la recuperación matando el proceso de verdad.
 - [ ] Probar la Papelera de Windows con archivos que no caben o con la papelera desactivada.
-- [ ] Cliente de Microsoft Graph: cambios, paginación, cursor caducado y límite de peticiones.
-- [ ] Subida por fragmentos reanudable (archivos grandes).
+- [ ] Reanudar una subida grande después de cerrar el programa (hoy empieza de nuevo).
+- [ ] Inicio de sesión de Microsoft dentro de la aplicación (hoy solo está en la prueba).
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
 - [ ] Carpetas por usuario: `OmniSync/<usuario>/<carpeta>`.
 - [ ] Interfaz WPF, bandeja del sistema y asistente inicial.
@@ -23,5 +23,6 @@ Ninguna.
 - [x] Planificador de tres vías y QuickXorHash, con pruebas.
 - [x] Prueba con una cuenta real dentro de `OmniSync/pruebas`.
 - [x] Escaneo de carpetas, base de datos y diario de operaciones.
+- [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

@@ -14,9 +14,15 @@ if (args is ["--probar-proteccion"])
     return SandboxCheck.Run();
 }
 
+var syncing = args is ["--sincronizar", _];
+if (syncing)
+{
+    args = [args[1]];
+}
+
 if (args.Length != 1 || !File.Exists(args[0]))
 {
-    Console.WriteLine("Uso: OmniSync.Spike <archivo .env> | --probar-proteccion");
+    Console.WriteLine("Uso: OmniSync.Spike [--sincronizar] <archivo .env> | --probar-proteccion");
     return 2;
 }
 
@@ -48,6 +54,12 @@ catch (MsalUiRequiredException)
     Console.WriteLine("Abriendo el navegador para iniciar sesión (5 minutos)...");
     using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
     login = await app.AcquireTokenInteractive(scopes).WithUseEmbeddedWebView(false).ExecuteAsync(timeout.Token);
+}
+
+if (syncing)
+{
+    return await LiveSync.RunAsync(async token =>
+        (await app.AcquireTokenSilent(scopes, login.Account).ExecuteAsync(token)).AccessToken);
 }
 
 var sandbox = new SandboxHandler(new HttpClientHandler { AllowAutoRedirect = false });

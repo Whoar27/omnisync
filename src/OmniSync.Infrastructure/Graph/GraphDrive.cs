@@ -1,0 +1,360 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using OmniSync.Core.Sync;
+using OmniSync.Infrastructure.Data;
+using OmniSync.Infrastructure.Execution;
+
+namespace OmniSync.Infrastructure.Graph;
+
+/// <summary>
+/// OneDrive a través de Microsoft Graph, siempre por identificadores. El token solo viaja a Graph:
+/// las direcciones temporales de subida y descarga se usan sin él.
+/// </summary>
+/// <param name="http">Debe tener las redirecciones automáticas desactivadas.</param>
+public sealed class GraphDrive(
+    HttpClient http,
+    Func<CancellationToken, Task<string>> getToken,
+    Func<TimeSpan, CancellationToken, Task>? delay = null) : ICloudDrive
+{
+    /// <summary>Microsoft exige múltiplos de 320 KiB.</summary>
+    public const int FragmentSize = 32 * 320 * 1024;
+
+    private const string Host = "https://graph.microsoft.com/";
+    private const string Api = Host + "v1.0/me/drive";
+    private const string Conflict = "@microsoft.graph.conflictBehavior";
+    private const int Attempts = 5;
+
+    private static readonly string EmptyHash = ComputeEmptyHash();
+
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
+
+    public async Task<RemoteChanges> GetChangesAsync(string rootId, string? cursor, CancellationToken cancellationToken)
+    {
+        var reset = false;
+        var url = cursor ?? $"{Api}/items/{Escape(rootId)}/delta";
+
+        // Un elemento puede venir varias veces: vale la última.
+        var latest = new Dictionary<string, RemoteNode?>(StringComparer.Ordinal);
+        while (true)
+        {
+            using var response = await SendAsync(() => Request(HttpMethod.Get, url), cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Gone && !reset)
+            {
+                reset = true;
+                latest.Clear();
+                url = $"{Api}/items/{Escape(rootId)}/delta";
+                continue;
+            }
+
+            var page = await ReadAsync(response, cancellationToken);
+            foreach (var item in page.GetProperty("value").EnumerateArray())
+            {
+                latest[item.GetProperty("id").GetString()!] = item.TryGetProperty("deleted", out _) ? null : ToNode(item);
+            }
+
+            if (page.TryGetProperty("@odata.nextLink", out var next))
+            {
+                url = next.GetString()!;
+                continue;
+            }
+
+            return new RemoteChanges(
+                [.. latest.Values.OfType<RemoteNode>()],
+                [.. latest.Where(x => x.Value is null).Select(x => x.Key)],
+                page.GetProperty("@odata.deltaLink").GetString()!,
+                reset);
+        }
+    }
+
+    public async Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken)
+    {
+        var body = new JsonObject { ["name"] = name, ["folder"] = new JsonObject(), [Conflict] = "fail" };
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Post, $"{Api}/items/{Escape(parentId)}/children", Json(body)), cancellationToken);
+        return Node(await ReadAsync(response, cancellationToken));
+    }
+
+    public async Task<RemoteNode> UploadAsync(
+        string parentId, string name, Stream content, string? replaceETag, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        var target = $"{Api}/items/{Escape(parentId)}:/{Escape(name)}:";
+        var behavior = replaceETag is null ? "fail" : "replace";
+        JsonElement result;
+
+        if (content.Length == 0)
+        {
+            // Las sesiones de subida no admiten archivos vacíos.
+            using var response = await SendAsync(
+                () => Request(HttpMethod.Put, $"{target}/content?{Conflict}={behavior}", new ByteArrayContent([]), replaceETag),
+                cancellationToken);
+            result = await ReadAsync(response, cancellationToken);
+        }
+        else
+        {
+            var body = new JsonObject { ["item"] = new JsonObject { [Conflict] = behavior } };
+            using var response = await SendAsync(
+                () => Request(HttpMethod.Post, $"{target}/createUploadSession", Json(body), replaceETag), cancellationToken);
+            var session = await ReadAsync(response, cancellationToken);
+            result = await UploadFragmentsAsync(session.GetProperty("uploadUrl").GetString()!, content, cancellationToken);
+        }
+
+        var node = Node(result);
+
+        // La respuesta a veces llega sin el hash; se pide de nuevo para poder comprobarlo.
+        return node.Content is null ? await GetAsync(node.Id, cancellationToken) : node;
+    }
+
+    public async Task DownloadAsync(string id, Stream destination, CancellationToken cancellationToken)
+    {
+        using var redirect = await SendAsync(
+            () => Request(HttpMethod.Get, $"{Api}/items/{Escape(id)}/content"), cancellationToken);
+        var location = redirect.Headers.Location
+            ?? throw new CloudException($"No se pudo descargar ({(int)redirect.StatusCode}).");
+
+        try
+        {
+            using var response = await http.GetAsync(location, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new CloudException($"La descarga falló ({(int)response.StatusCode}).");
+            }
+
+            await response.Content.CopyToAsync(destination, cancellationToken);
+        }
+        catch (Exception error) when (IsNetwork(error, cancellationToken))
+        {
+            throw new CloudException("Se cortó la descarga.", error);
+        }
+    }
+
+    public async Task<RemoteNode> MoveAsync(
+        string id, string newParentId, string newName, string? eTag, CancellationToken cancellationToken)
+    {
+        var body = new JsonObject
+        {
+            ["name"] = newName,
+            ["parentReference"] = new JsonObject { ["id"] = newParentId },
+        };
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Patch, $"{Api}/items/{Escape(id)}?{Conflict}=fail", Json(body), eTag), cancellationToken);
+        return Node(await ReadAsync(response, cancellationToken));
+    }
+
+    public async Task<bool> HasChildrenAsync(string folderId, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Get, $"{Api}/items/{Escape(folderId)}/children?$top=1&$select=id"), cancellationToken);
+        var page = await ReadAsync(response, cancellationToken);
+        return page.GetProperty("value").GetArrayLength() > 0;
+    }
+
+    public async Task RecycleAsync(string id, string? eTag, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Delete, $"{Api}/items/{Escape(id)}", null, eTag), cancellationToken);
+        if (response.StatusCode != HttpStatusCode.NoContent)
+        {
+            throw Rejected(response);
+        }
+    }
+
+    private static HttpRequestMessage Request(HttpMethod method, string url, HttpContent? content = null, string? eTag = null)
+    {
+        // Las direcciones de los cursores vienen de la base de datos: el token no sale de Graph.
+        if (!url.StartsWith(Host, StringComparison.Ordinal))
+        {
+            throw new CloudException("Dirección ajena a Microsoft Graph.");
+        }
+
+        var request = new HttpRequestMessage(method, url) { Content = content };
+        if (eTag is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", eTag);
+        }
+
+        return request;
+    }
+
+    private static bool IsTransient(HttpStatusCode status) =>
+        status == HttpStatusCode.TooManyRequests || ((int)status >= 500 && status != HttpStatusCode.InsufficientStorage);
+
+    private static bool IsNetwork(Exception error, CancellationToken cancellationToken) =>
+        error is HttpRequestException or IOException
+        || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested); // Tiempo agotado.
+
+    private static TimeSpan Backoff(int attempt) => TimeSpan.FromSeconds(Math.Pow(2, attempt - 1));
+
+    private static CloudException Rejected(HttpResponseMessage response) =>
+        new($"OneDrive rechazó la operación ({(int)response.StatusCode}).");
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            throw Rejected(response);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            return document.RootElement.Clone();
+        }
+        catch (JsonException error)
+        {
+            throw new CloudException("Respuesta ilegible de OneDrive.", error);
+        }
+    }
+
+    private static long NextOffset(JsonElement session) => long.Parse(
+        session.GetProperty("nextExpectedRanges")[0].GetString()!.Split('-')[0], CultureInfo.InvariantCulture);
+
+    private static RemoteNode Node(JsonElement item) =>
+        ToNode(item) ?? throw new CloudException("OneDrive devolvió un elemento inesperado.");
+
+    /// <summary>Null para lo que no es archivo ni carpeta (blocs de notas, accesos directos).</summary>
+    private static RemoteNode? ToNode(JsonElement item)
+    {
+        var folder = item.TryGetProperty("folder", out _);
+        var isFile = item.TryGetProperty("file", out var file);
+        if (!folder && !isFile)
+        {
+            return null;
+        }
+
+        FileContent? content = null;
+        if (isFile)
+        {
+            var size = item.TryGetProperty("size", out var value) ? value.GetInt64() : 0;
+            if (file.TryGetProperty("hashes", out var hashes) && hashes.TryGetProperty("quickXorHash", out var hash))
+            {
+                content = new FileContent(size, hash.GetString()!);
+            }
+            else if (size == 0)
+            {
+                content = new FileContent(0, EmptyHash);
+            }
+        }
+
+        var parent = item.TryGetProperty("parentReference", out var reference) && reference.TryGetProperty("id", out var id)
+            ? id.GetString()!
+            : "";
+        return new RemoteNode(
+            item.GetProperty("id").GetString()!,
+            parent,
+            item.GetProperty("name").GetString()!,
+            folder ? ItemKind.Folder : ItemKind.File,
+            content,
+            item.TryGetProperty("eTag", out var eTag) ? eTag.GetString() : null);
+    }
+
+    private static string ComputeEmptyHash()
+    {
+        using var hash = new QuickXorHash();
+        return Convert.ToBase64String(hash.ComputeHash(Array.Empty<byte>()));
+    }
+
+    private static StringContent Json(JsonObject body) => new(body.ToJsonString(), Encoding.UTF8, "application/json");
+
+    private static string Escape(string value) => Uri.EscapeDataString(value);
+
+    private async Task<RemoteNode> GetAsync(string id, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(() => Request(HttpMethod.Get, $"{Api}/items/{Escape(id)}"), cancellationToken);
+        return Node(await ReadAsync(response, cancellationToken));
+    }
+
+    private async Task<JsonElement> UploadFragmentsAsync(string url, Stream content, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[(int)Math.Min(FragmentSize, content.Length)];
+        var (offset, failures) = (0L, 0);
+        while (true)
+        {
+            content.Position = offset;
+            var length = await content.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
+            if (length == 0)
+            {
+                throw new CloudException("La nube no confirmó la subida.");
+            }
+
+            try
+            {
+                using var fragment = new ByteArrayContent(buffer, 0, length);
+                fragment.Headers.ContentRange = new ContentRangeHeaderValue(offset, offset + length - 1, content.Length);
+                using var response = await http.PutAsync(new Uri(url), fragment, cancellationToken);
+                if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created)
+                {
+                    return await ReadAsync(response, cancellationToken);
+                }
+
+                if (response.StatusCode == HttpStatusCode.Accepted)
+                {
+                    offset = NextOffset(await ReadAsync(response, cancellationToken));
+                    failures = 0;
+                    continue;
+                }
+
+                if (!IsTransient(response.StatusCode) && response.StatusCode != HttpStatusCode.RequestedRangeNotSatisfiable)
+                {
+                    throw Rejected(response);
+                }
+            }
+            catch (Exception error) when (IsNetwork(error, cancellationToken))
+            {
+                // Puede haber llegado una parte: se pregunta abajo.
+            }
+
+            if (++failures >= Attempts)
+            {
+                throw new CloudException("La subida falló repetidamente.");
+            }
+
+            // Se pregunta cuánto llegó y se continúa desde ahí.
+            await _delay(Backoff(failures), cancellationToken);
+            try
+            {
+                using var status = await http.GetAsync(new Uri(url), cancellationToken);
+                offset = NextOffset(await ReadAsync(status, cancellationToken));
+            }
+            catch (Exception error) when (IsNetwork(error, cancellationToken))
+            {
+                // Se reintenta desde el mismo punto.
+            }
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> create, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var request = create();
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await getToken(cancellationToken));
+                var response = await http.SendAsync(request, cancellationToken);
+                if (!IsTransient(response.StatusCode) || attempt == Attempts)
+                {
+                    return response;
+                }
+
+                var wait = response.Headers.RetryAfter?.Delta ?? Backoff(attempt);
+                response.Dispose();
+                await _delay(wait, cancellationToken);
+            }
+            catch (Exception error) when (IsNetwork(error, cancellationToken))
+            {
+                if (attempt == Attempts)
+                {
+                    throw new CloudException("No hay conexión con OneDrive.", error);
+                }
+
+                await _delay(Backoff(attempt), cancellationToken);
+            }
+        }
+    }
+}

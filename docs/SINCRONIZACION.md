@@ -70,6 +70,7 @@ no debe causar daño.
 | Carpetas sincronizadas anidadas | No permitirlas |
 | Renombrar o mover | Reconocerlo por identificador; no borrar y volver a subir |
 | Cursor de cambios caducado (410) | Listado completo sin borrar nada automáticamente |
+| Archivo sacado en la nube de la carpeta sincronizada | Va a la Papelera de Windows, como un borrado |
 | Límite de peticiones (429) | Respetar Retry-After |
 | Sesión revocada o cuenta distinta | Pausar; no mezclar datos de otra cuenta |
 | Carpeta borrada en un lado con algo nuevo en el otro | Se recupera la carpeta |

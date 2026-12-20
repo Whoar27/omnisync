@@ -20,15 +20,15 @@ masivo cuenta todo el ciclo, no solo una ronda.
 
 - Fase 3 hecha: escaneo, hash, base de datos y diario, probados en carpetas temporales. Los cortes se
   simularon cerrando la base a mitad de una operación; falta probar matando el proceso de verdad.
-- Fase 4, en curso: el ejecutor y la recuperación al arrancar funcionan sobre carpetas reales con una
-  nube simulada (3.000 combinaciones de cambios sin perder contenido). Falta conectarlo a Graph.
+- Fase 4, casi completa: ejecutor, recuperación y cliente de Graph. El 2026-12-20 dos carpetas
+  sincronizaron entre sí a través de la cuenta real, dentro de `OmniSync/pruebas`: subidas y descargas
+  (con un archivo de 25 MB por fragmentos y uno vacío), conflicto, renombrado, borrado, rechazo por
+  versión antigua y archivo sacado de la carpeta. Solo simulados: paginación, cursor caducado, límite
+  de peticiones y reanudación de una subida. Falta matar el proceso de verdad.
 
-Fase 1, parcial (`tools/OmniSync.Spike`, 2026-12-20, una cuenta personal, permiso `Files.ReadWrite`):
-comprobados el inicio de sesión, subida simple, QuickXorHash igual al de OneDrive, descarga idéntica,
-borrado condicionado con `If-Match`, envío a la papelera y consulta de cambios sobre una subcarpeta
-propia. Sin probar: carpeta compartida (falta una segunda cuenta), subida por fragmentos, paginación y
-caducidad del cursor de cambios.
+Sin probar de la fase 1: carpeta compartida (falta una segunda cuenta).
 
 ```powershell
 dotnet run --project tools/OmniSync.Spike -- <ruta al .env>
+dotnet run --project tools/OmniSync.Spike -- --sincronizar <ruta al .env>
 ```

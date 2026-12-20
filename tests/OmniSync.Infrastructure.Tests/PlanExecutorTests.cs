@@ -58,6 +58,8 @@ internal sealed class Rig : IDisposable, IRecycleBin
 
     public string Full(string path) => Path.Combine(Root, path);
 
+    public SyncRunner Runner() => new(Store, Cloud, this, new SyncPairContext(Pair, Root, FakeCloud.RootId), "PC1");
+
     public void Write(string path, string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Full(path))!);

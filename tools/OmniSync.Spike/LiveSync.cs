@@ -131,10 +131,25 @@ internal static class LiveSync
             var gone = before.Single(i => i.Path == "año #1 (50%).txt");
             File.Delete(one.Full(gone.Path));
             await Sync(one, two);
-            await drive.RestoreAsync(gone.RemoteId, default);
+            one.Write(gone.Path, "otro con el mismo nombre");
             await Sync(one, two);
-            Check("Restaurar desde la papelera de OneDrive", Same() && File.Exists(two.Full(gone.Path))
-                && File.ReadAllText(two.Full(gone.Path)) == "tres");
+            var taken = false;
+            try
+            {
+                await drive.RestoreAsync(gone.RemoteId, null, default);
+            }
+            catch (CloudException error)
+            {
+                taken = error.NameTaken;
+                Console.WriteLine($"     sin cambiar el nombre: {error.Message}");
+            }
+
+            Check("Restaurar sobre un nombre ocupado se rechaza", taken);
+            await drive.RestoreAsync(gone.RemoteId, "restaurado.txt", default);
+            await Sync(one, two);
+            Check("Restaurar con otro nombre conserva los dos", Same() && File.Exists(two.Full("restaurado.txt"))
+                && File.ReadAllText(two.Full("restaurado.txt")) == "tres"
+                && File.ReadAllText(two.Full(gone.Path)) == "otro con el mismo nombre");
 
             var (_, items) = one.Store.GetRemoteItems("par", testRoot.Id);
             var target = items.Single(i => i.Path == "a.txt");

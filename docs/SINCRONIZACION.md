@@ -82,3 +82,4 @@ no debe causar daño.
 | Base de datos dañada | Se aparta sin borrarla, se crea otra y no se borra nada |
 | Dos instancias de la app | Solo se permite una |
 | Errores repetidos | Espera creciente y estado visible; nunca descartar el trabajo pendiente |
+| Restaurar algo cuyo nombre ya está ocupado | Vuelve con otro nombre; no se reemplaza nada |

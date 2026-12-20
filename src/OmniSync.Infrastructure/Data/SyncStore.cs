@@ -28,6 +28,7 @@ public sealed class SyncStore : IDisposable
     // Microsoft descarta las sesiones de subida a los pocos días.
     private static readonly TimeSpan UploadKept = TimeSpan.FromDays(7);
     private const int ActivityKept = 500;
+    private const int DeletionDays = 30;
 
     private readonly SqliteConnection _connection;
 
@@ -300,7 +301,13 @@ public sealed class SyncStore : IDisposable
                 ("$a", entry.At.ToUnixTimeMilliseconds()), ("$f", entry.Folder), ("$t", (int)entry.Type), ("$p", entry.Path),
                 ("$r", entry.RemoteId));
             id = Query("SELECT last_insert_rowid()", r => r.GetInt64(0)).Single();
-            Execute("DELETE FROM activity WHERE id <= $k", ("$k", id - ActivityKept));
+            // Lo borrado es la Papelera: se conserva mientras OneDrive lo guarda, unos 30 días.
+            Execute(
+                $"DELETE FROM activity WHERE id <= $k AND type NOT IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote})",
+                ("$k", id - ActivityKept));
+            Execute(
+                $"DELETE FROM activity WHERE at < $old AND type IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote})",
+                ("$old", entry.At.AddDays(-DeletionDays).ToUnixTimeMilliseconds()));
         });
         return id;
     }
@@ -310,6 +317,9 @@ public sealed class SyncStore : IDisposable
 
     public IReadOnlyList<ActivityEntry> GetDeletions(int limit) => ReadActivity(
         $"WHERE type IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote})", limit);
+
+    public void SetActivityRemoteId(long id, string remoteId) =>
+        Execute("UPDATE activity SET remote_id = $r WHERE id = $i", ("$r", remoteId), ("$i", id));
 
     public void RemoveActivity(long id) => Execute("DELETE FROM activity WHERE id = $i", ("$i", id));
 

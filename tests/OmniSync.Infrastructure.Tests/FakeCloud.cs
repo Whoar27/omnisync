@@ -188,16 +188,22 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
 
     private readonly Dictionary<string, (RemoteNode Node, byte[]? Content)> _bin = [];
 
-    public Task RestoreAsync(string id, CancellationToken cancellationToken)
+    public Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken)
     {
         if (!_bin.TryGetValue(id, out var item))
         {
             throw new CloudException("Ya no está en la papelera.");
         }
 
-        RequireFree(item.Node.ParentId, item.Node.Name);
+        var name = newName ?? item.Node.Name;
+        if (Nodes.Values.Any(n => n.ParentId == item.Node.ParentId && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new CloudException("El nombre ya existe.") { NameTaken = true };
+        }
+
+        RequireFree(item.Node.ParentId, name);
         _bin.Remove(id);
-        Nodes[id] = item.Node with { ETag = "v" + ++_next };
+        Nodes[id] = item.Node with { Name = name, ETag = "v" + ++_next };
         if (item.Content is not null)
         {
             Contents[id] = item.Content;

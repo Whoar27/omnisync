@@ -251,10 +251,11 @@ public sealed class GraphDrive(
         return page.GetProperty("value").GetArrayLength() > 0;
     }
 
-    public async Task RestoreAsync(string id, CancellationToken cancellationToken)
+    public async Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(
-            () => Request(HttpMethod.Post, $"{Api}/items/{Escape(id)}/restore", Json(new JsonObject())), cancellationToken);
+            () => Request(HttpMethod.Post, $"{Api}/items/{Escape(id)}/restore",
+                Json(newName is null ? new JsonObject() : new JsonObject { ["name"] = newName })), cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw new CloudException(response.StatusCode switch
@@ -262,7 +263,10 @@ public sealed class GraphDrive(
                 HttpStatusCode.NotFound => "Ya no está en la papelera de OneDrive.",
                 HttpStatusCode.Conflict => "Ya hay algo con ese nombre en OneDrive.",
                 _ => $"OneDrive no pudo restaurarlo ({(int)response.StatusCode}).",
-            });
+            })
+            {
+                NameTaken = response.StatusCode == HttpStatusCode.Conflict,
+            };
         }
     }
 
@@ -303,7 +307,9 @@ public sealed class GraphDrive(
     private static TimeSpan Backoff(int attempt) => TimeSpan.FromSeconds(Math.Pow(2, attempt - 1));
 
     private static CloudException Rejected(HttpResponseMessage response) =>
-        new($"OneDrive rechazó la operación ({(int)response.StatusCode}).");
+        new(response.StatusCode == HttpStatusCode.InsufficientStorage
+            ? "El almacenamiento de OneDrive está lleno."
+            : $"OneDrive rechazó la operación ({(int)response.StatusCode}).");
 
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {

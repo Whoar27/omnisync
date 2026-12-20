@@ -1,6 +1,8 @@
 #if DEBUG
 using System.IO;
 using System.Windows;
+using OmniSync.App.Views;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -51,8 +53,10 @@ internal static class Screenshots
 
         model.ShowTrash(
         [
-            new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg", "id", 1),
-            new ActivityEntry(DateTimeOffset.Now.AddDays(-3), "Documentos", OperationType.RecycleLocal, "borrador.docx", "id", 2),
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-1), "Imágenes", OperationType.RecycleRemote, "vacaciones/", "id", 4),
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-1), "Imágenes", OperationType.RecycleRemote, "vacaciones/playa.jpg", "id", 3),
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg", "id", 2),
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-3), "Documentos", OperationType.RecycleLocal, "borrador.docx", "id", 1),
         ]);
 
         var flyout = new TrayFlyout(model, () => { }, () => { }) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
@@ -124,6 +128,35 @@ internal static class Screenshots
         Write(dialog, Path.Combine(folder, "9-Dialogo.png"));
         dialog.Close();
 
+        model.Section = Section.Trash;
+        model.OpenTrash(model.Trash.First(r => r.IsFolder));
+        Capture("8-Papelera-dentro");
+        model.TrashUp();
+
+        var (title, question) = TrashView.Question(new RestorePreview("vacaciones", true, "Imágenes", 2, "vacaciones (restaurado)", 0, true));
+        var restore = new Dialog(window, title, question, "Restaurar", cancellable: true);
+        restore.Show();
+        restore.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Write(restore, Path.Combine(folder, "9-Restaurar.png"));
+        restore.Close();
+
+        // Elegir un tema debe dejar marcado ese y ningún otro.
+        model.Section = Section.Settings;
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        var themes = Descendants<RadioButton>(window).Where(r => r.GroupName == "Theme").ToList();
+        foreach (var chosen in (int[])[2, 1, 0])
+        {
+            themes[chosen].IsChecked = true;
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            if (model.ThemeIndex != chosen || themes.FindIndex(r => r.IsChecked == true) != chosen
+                || themes.Count(r => r.IsChecked == true) != 1)
+            {
+                throw new InvalidOperationException($"Se eligió el tema {chosen} y no quedó marcado.");
+            }
+
+            Capture($"9-Tema-{chosen}");
+        }
+
         ThemeManager.Apply(AppTheme.Dark);
         foreach (var section in Enum.GetValues<Section>())
         {
@@ -136,6 +169,24 @@ internal static class Screenshots
         darkDialog.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         Write(darkDialog, Path.Combine(folder, "9-Dialogo-oscuro.png"));
         darkDialog.Close();
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent)
+        where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (var deeper in Descendants<T>(child))
+            {
+                yield return deeper;
+            }
+        }
     }
 
     private static void Write(Window window, string path)

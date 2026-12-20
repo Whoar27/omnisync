@@ -56,3 +56,6 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     Archivos ya permite borrar, siempre a la Papelera de Windows, y el motor lo propaga.
 23. **Restaurar saca el elemento de la papelera de OneDrive** y el ciclo normal lo descarga. No se toca
     la Papelera de Windows. Lo borrado antes de la versión 4 de la base no tiene botón.
+24. **La Papelera conserva las carpetas** y se restaura a la ubicación original, siempre con confirmación.
+    Si el nombre está ocupado no se reemplaza: lo restaurado se llama "nombre (restaurado)". Lo borrado se
+    recuerda 30 días, fuera del límite de la actividad.

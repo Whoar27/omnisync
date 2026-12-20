@@ -9,6 +9,9 @@ public sealed class CloudException : Exception
     {
     }
 
+    /// <summary>El fallo fue porque ya hay otra cosa con ese nombre.</summary>
+    public bool NameTaken { get; init; }
+
     public CloudException(string message)
         : base(message)
     {
@@ -76,7 +79,7 @@ public interface ICloudDrive
     Task<bool> HasChildrenAsync(string folderId, CancellationToken cancellationToken);
 
     /// <summary>Saca algo de la papelera de la nube. Solo existe en cuentas personales.</summary>
-    Task RestoreAsync(string id, CancellationToken cancellationToken);
+    Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken);
 
     /// <summary>Envía a la papelera de la nube.</summary>
     Task RecycleAsync(string id, string? eTag, CancellationToken cancellationToken);

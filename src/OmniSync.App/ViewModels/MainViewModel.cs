@@ -48,6 +48,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private Section _section;
+    private AppTheme? _theme;
     private string _storage = "";
 
     public Screen Step
@@ -139,12 +140,13 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     /// <summary>Posición en la lista: según Windows, claro, oscuro.</summary>
     public int ThemeIndex
     {
-        get => (int)(service?.Config.Theme ?? AppTheme.System);
+        get => (int)(_theme ?? service?.Config.Theme ?? AppTheme.System);
         set
         {
-            var theme = (AppTheme)value;
-            ThemeManager.Apply(theme);
-            _ = service?.SetThemeAsync(theme); // Se guarda cuando termine lo que esté sincronizando.
+            _theme = (AppTheme)value;
+            ThemeManager.Apply(_theme.Value);
+            service?.SetTheme(_theme.Value);
+            Raise(nameof(ThemeIndex));
         }
     }
 
@@ -338,6 +340,11 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         entry, service?.Config.Folders.FirstOrDefault(f => f.Name == entry.Folder)?.LocalPath);
 
     private IReadOnlyList<ActivityEntry> _shownTrash = [];
+    private long _trashFolder; // El borrado de la carpeta abierta en la Papelera; 0 es la raíz.
+
+    public string TrashPath { get; private set; } = "";
+
+    public bool CanTrashUp => _trashFolder != 0;
 
     public void ShowTrash(IReadOnlyList<ActivityEntry> deletions)
     {
@@ -348,23 +355,59 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         }
 
         _shownTrash = deletions;
+        ListTrash();
+    }
+
+    public void OpenTrash(ActivityRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row.IsFolder)
+        {
+            _trashFolder = row.Entry.Id;
+            ListTrash();
+        }
+    }
+
+    public void TrashUp()
+    {
+        _trashFolder = SyncService.TrashParents(_shownTrash).GetValueOrDefault(_trashFolder);
+        ListTrash();
+    }
+
+    private void ListTrash()
+    {
+        var parents = SyncService.TrashParents(_shownTrash);
+        var open = _shownTrash.FirstOrDefault(d => d.Id == _trashFolder);
+        _trashFolder = open?.Id ?? 0;
+        TrashPath = open is null ? "" : $"En {open.Folder}/{open.Path.TrimEnd('/')}";
+
         Trash.Clear();
-        foreach (var entry in deletions)
+        foreach (var entry in _shownTrash
+            .Where(d => parents.GetValueOrDefault(d.Id) == _trashFolder)
+            .OrderByDescending(d => open is not null && d.Path.EndsWith('/'))
+            .ThenByDescending(d => d.Id))
         {
             Trash.Add(Row(entry));
         }
 
+        Raise(nameof(TrashPath));
+        Raise(nameof(CanTrashUp));
         Raise(nameof(NoTrashVisibility));
     }
+
+    public RestorePreview PreviewRestore(ActivityEntry entry) => service!.PreviewRestore(entry);
 
     /// <summary>Qué pasó, para contárselo a la persona.</summary>
     public async Task<(bool Done, string Message)> RestoreAsync(ActivityEntry entry)
     {
         try
         {
-            var failed = await service!.RestoreAsync(entry, CancellationToken.None);
+            var result = await service!.RestoreAsync(entry, CancellationToken.None);
             _ = SyncAsync();
-            return (true, failed == 0 ? "" : $"No se pudieron restaurar {failed} elementos de dentro.");
+            var message = result.NewName is null ? "" : $"Ya había algo con ese nombre: se restauró como «{result.NewName}».";
+            return (true, result.Failed == 0
+                ? message
+                : $"{message} No se pudieron restaurar {result.Failed} elementos de dentro.".Trim());
         }
         catch (Exception error) when (error is CloudException or OperationCanceledException or MsalException)
         {

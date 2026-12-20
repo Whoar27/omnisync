@@ -2,6 +2,7 @@
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Style="{StaticResource Footer}">
             <DockPanel LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Atrás" Click="OnUp" IsEnabled="{Binding CanTrashUp}" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Abrir Papelera de Windows" Click="OnWindows" />
             </DockPanel>
         </Border>
@@ -9,22 +10,34 @@
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                 <TextBlock Style="{StaticResource Title}" Text="Papelera" />
                 <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="OmniSync nunca borra para siempre. Restaurar lo recupera en OneDrive y vuelve a descargarlo aquí; OneDrive lo guarda unos 30 días." />
+                <TextBlock Style="{StaticResource Body}" Margin="0,12,0,0" FontWeight="SemiBold" Text="{Binding TrashPath}" />
                 <TextBlock Style="{StaticResource Muted}" Margin="0,12,0,0" Text="No hay borrados recientes." Visibility="{Binding NoTrashVisibility}" />
             </StackPanel>
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding Trash}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel Margin="0,0,8,0">
-                                <Button DockPanel.Dock="Right" Content="Restaurar" VerticalAlignment="Center" Margin="12,0,0,0"
-                                        Click="OnRestore" Visibility="{Binding RestoreVisibility}" />
-                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ActivityTemplate}"
-                                                Focusable="False" />
-                            </DockPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+            <ListBox ItemsSource="{Binding Trash}" Background="Transparent" BorderThickness="0" Padding="0"
+                     Foreground="{DynamicResource Brush.Text}" HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="OnOpen" KeyDown="OnKey"
+                     x:Name="List">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,3,8,3">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE76C;" FontSize="14" VerticalAlignment="Center"
+                                    Click="OnEnter" Visibility="{Binding EnterVisibility}" ToolTip="Ver lo que había dentro"
+                                    AutomationProperties.Name="Ver lo que había dentro" />
+                            <Button DockPanel.Dock="Right" Content="Restaurar" VerticalAlignment="Center" Margin="12,0,4,0"
+                                    Click="OnRestore" Visibility="{Binding RestoreVisibility}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding Image}" Width="32" Height="32" Margin="0,2,12,0" VerticalAlignment="Top" />
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Name}"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding What}" />
+                                    <TextBlock Style="{StaticResource Muted}" FontSize="11" Text="{Binding Where}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
         </DockPanel>
     </DockPanel>
 </UserControl>

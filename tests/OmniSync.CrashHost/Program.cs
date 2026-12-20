@@ -39,7 +39,7 @@ internal sealed class HangingCloud(RemoteNode node, byte[] bytes, string signal)
         return Hang();
     }
 
-    public Task RestoreAsync(string id, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task RestoreAsync(string id, string? newName, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task CancelUploadAsync(string url, CancellationToken cancellationToken) => Task.CompletedTask;
 

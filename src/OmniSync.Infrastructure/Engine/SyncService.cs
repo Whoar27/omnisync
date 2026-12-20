@@ -1,6 +1,7 @@
 using System.Globalization;
 using OmniSync.Core.Setup;
 using OmniSync.Core.Sync;
+using OmniSync.Core.Trash;
 using OmniSync.Infrastructure.Data;
 using OmniSync.Infrastructure.Execution;
 
@@ -32,6 +33,18 @@ public sealed record Transfer(
 /// <summary>Cómo estaba un archivo cuando quedó igual en los dos lados.</summary>
 public sealed record SyncedFile(long Size, long ModifiedTicks);
 
+/// <param name="Location">La carpeta donde estaba, empezando por la sincronizada.</param>
+/// <param name="Files">Archivos que iban dentro, si es una carpeta.</param>
+/// <param name="NewName">Con qué nombre volverá, si el suyo está ocupado.</param>
+/// <param name="Parents">Carpetas borradas que hay que recuperar para ponerlo en su sitio.</param>
+/// <param name="Synced">False si esa carpeta ya no se sincroniza aquí: no se descargará.</param>
+public sealed record RestorePreview(
+    string Name, bool IsFolder, string Location, int Files, string? NewName, int Parents, bool Synced);
+
+/// <param name="Failed">Cosas de dentro que no se pudieron restaurar.</param>
+/// <param name="NewName">El nombre que recibió, si no pudo conservar el suyo.</param>
+public sealed record RestoreResult(int Failed, string? NewName);
+
 /// <summary>Carpetas protegidas en este equipo.</summary>
 public sealed record FolderLimits(IReadOnlyList<string> System, IReadOnlyList<string> Containers);
 
@@ -61,7 +74,7 @@ public sealed class SyncService(
     private readonly Dictionary<string, Dictionary<string, SyncedFile?>> _synced = [];
     private readonly List<ActivityEntry> _activity = [.. store.GetActivity(ActivityShown)];
 
-    private readonly List<ActivityEntry> _deletions = [.. store.GetDeletions(ActivityShown)];
+    private readonly List<ActivityEntry> _deletions = [.. store.GetDeletions(int.MaxValue)];
 
     public event EventHandler? Changed;
 
@@ -145,12 +158,38 @@ public sealed class SyncService(
         }
     }
 
+    /// <summary>De cada borrado que iba dentro de una carpeta borrada, el borrado de esa carpeta.</summary>
+    public static IReadOnlyDictionary<long, long> TrashParents(IReadOnlyList<ActivityEntry> deletions) =>
+        TrashRules.Parents(deletions.Select(d => new Deleted(d.Id, d.Folder, d.Path)).ToList());
+
+    /// <summary>Lo que va a pasar si se restaura, para preguntar antes.</summary>
+    public RestorePreview PreviewRestore(ActivityEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var (ancestors, inside) = Related(entry);
+        var path = entry.Path.TrimEnd('/');
+        var cut = path.LastIndexOf('/');
+        var isFolder = entry.Path.EndsWith('/');
+
+        // Una carpeta que ya volvió (RemoteId vacío) está en su sitio: no hay nombre que cambiar.
+        var newName = entry.RemoteId is { Length: 0 } ? null : NameIfOccupied(entry);
+        return new RestorePreview(
+            path[(cut + 1)..],
+            isFolder,
+            cut < 0 ? entry.Folder : $"{entry.Folder}/{path[..cut]}",
+            inside.Count(d => !d.Path.EndsWith('/')),
+            newName,
+            ancestors.Count(a => a.RemoteId is { Length: > 0 }),
+            Config.Folders.Any(f => f.Name == entry.Folder));
+    }
+
     /// <summary>
-    /// Saca de la papelera de OneDrive lo borrado; la siguiente sincronización lo descarga. Si era
-    /// algo de una carpeta borrada, o una carpeta con contenido, se restaura todo lo que haga falta.
+    /// Saca de la papelera de OneDrive lo borrado, en su ubicación original; la siguiente sincronización
+    /// lo descarga. De una carpeta se restaura todo; de algo que iba dentro, además las carpetas que lo
+    /// contenían. Nunca reemplaza: si el nombre está ocupado, lo restaurado recibe otro.
     /// </summary>
-    /// <returns>Cuántos elementos de dentro no se pudieron restaurar.</returns>
-    public async Task<int> RestoreAsync(ActivityEntry entry, CancellationToken cancellationToken)
+    public async Task<RestoreResult> RestoreAsync(ActivityEntry entry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
@@ -159,24 +198,16 @@ public sealed class SyncService(
             throw new CloudException("Ese borrado es anterior a esta versión: no se puede restaurar desde aquí.");
         }
 
-        var related = Deletions
-            .Where(d => d.Folder == entry.Folder && d.RemoteId is not null && d.Id != entry.Id)
-            .ToList();
-        var parents = related
-            .Where(d => d.Path.EndsWith('/') && entry.Path.StartsWith(d.Path, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(d => d.Path.Length);
-        var children = entry.Path.EndsWith('/')
-            ? related.Where(d => d.Path.StartsWith(entry.Path, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Path.Length)
-            : Enumerable.Empty<ActivityEntry>();
-
+        var (ancestors, inside) = Related(entry);
         var restored = new List<ActivityEntry>();
-        var failed = 0;
-        foreach (var parent in parents.ToList())
+        var back = new List<ActivityEntry>(); // Carpetas que ya vuelven a existir.
+
+        foreach (var parent in ancestors.Where(a => a.RemoteId is { Length: > 0 }))
         {
             try
             {
-                await cloud.RestoreAsync(parent.RemoteId!, cancellationToken);
-                restored.Add(parent);
+                await RestoreOneAsync(parent, null, cancellationToken);
+                back.Add(parent);
             }
             catch (CloudException)
             {
@@ -184,14 +215,32 @@ public sealed class SyncService(
             }
         }
 
-        await cloud.RestoreAsync(entry.RemoteId, cancellationToken);
-        restored.Add(entry);
-
-        foreach (var child in children.ToList())
+        string? name = null;
+        if (entry.RemoteId.Length > 0)
         {
             try
             {
-                await cloud.RestoreAsync(child.RemoteId!, cancellationToken);
+                name = await RestoreOneAsync(entry, NameIfOccupied(entry), cancellationToken);
+            }
+            catch (CloudException error) when (!error.NameTaken && inside.Count > 0)
+            {
+                // Una carpeta que ya está: queda lo de dentro.
+            }
+        }
+
+        restored.Add(entry);
+        var failed = 0;
+        foreach (var child in inside)
+        {
+            if (child.RemoteId is not { Length: > 0 })
+            {
+                restored.Add(child);
+                continue;
+            }
+
+            try
+            {
+                await RestoreOneAsync(child, null, cancellationToken);
                 restored.Add(child);
             }
             catch (CloudException)
@@ -200,9 +249,34 @@ public sealed class SyncService(
             }
         }
 
+        List<ActivityEntry> marked = [];
         lock (_statusLock)
         {
             _deletions.RemoveAll(d => restored.Any(r => r.Id == d.Id));
+
+            // Las carpetas que la contenían siguen en la Papelera mientras les quede algo dentro.
+            var parents = TrashParents(_deletions);
+            foreach (var parent in ancestors.AsEnumerable().Reverse())
+            {
+                var at = _deletions.FindIndex(d => d.Id == parent.Id);
+                if (at < 0)
+                {
+                    continue;
+                }
+
+                if (!parents.Values.Contains(parent.Id) && !_deletions.Any(d => parents.GetValueOrDefault(d.Id) == parent.Id))
+                {
+                    _deletions.RemoveAt(at);
+                    restored.Add(parent);
+                    parents = TrashParents(_deletions);
+                }
+                else if (back.Any(p => p.Id == parent.Id))
+                {
+                    _deletions[at] = parent with { RemoteId = "" };
+                    marked.Add(parent);
+                }
+            }
+
             _activity.RemoveAll(d => restored.Any(r => r.Id == d.Id));
         }
 
@@ -210,10 +284,84 @@ public sealed class SyncService(
         _ = LockedAsync(() =>
         {
             restored.ForEach(r => store.RemoveActivity(r.Id));
+            marked.ForEach(m => store.SetActivityRemoteId(m.Id, ""));
             return Task.CompletedTask;
         }, CancellationToken.None);
         Changed?.Invoke(this, EventArgs.Empty);
-        return failed;
+        return new RestoreResult(failed, name);
+    }
+
+    /// <summary>Las carpetas borradas que lo contenían (de fuera hacia dentro) y lo que iba dentro.</summary>
+    private (List<ActivityEntry> Ancestors, List<ActivityEntry> Inside) Related(ActivityEntry entry)
+    {
+        var deletions = Deletions;
+        var parents = TrashParents(deletions);
+        var byId = deletions.ToDictionary(d => d.Id);
+
+        var ancestors = new List<ActivityEntry>();
+        for (var id = entry.Id; parents.TryGetValue(id, out var parent); id = parent)
+        {
+            ancestors.Insert(0, byId[parent]);
+        }
+
+        bool IsInside(long id)
+        {
+            while (parents.TryGetValue(id, out var parent))
+            {
+                if (parent == entry.Id)
+                {
+                    return true;
+                }
+
+                id = parent;
+            }
+
+            return false;
+        }
+
+        // Primero las carpetas de fuera: cada cosa necesita la suya.
+        var inside = deletions.Where(d => IsInside(d.Id)).OrderBy(d => d.Path.TrimEnd('/').Count(c => c == '/')).ToList();
+        return (ancestors, inside);
+    }
+
+    private bool OccupiedHere(ActivityEntry entry, string name)
+    {
+        if (Config.Folders.FirstOrDefault(f => f.Name == entry.Folder) is not { } folder)
+        {
+            return false;
+        }
+
+        var path = entry.Path.TrimEnd('/');
+        return Path.Exists(Path.Combine(folder.LocalPath, path[..(path.LastIndexOf('/') + 1)], name));
+    }
+
+    private string? NameIfOccupied(ActivityEntry entry)
+    {
+        var name = entry.Path.TrimEnd('/').Split('/')[^1];
+        return OccupiedHere(entry, name)
+            ? TrashRules.FreeName(name, entry.Path.EndsWith('/'), n => OccupiedHere(entry, n))
+            : null;
+    }
+
+    /// <returns>El nombre nuevo, si hubo que ponerle uno.</returns>
+    private async Task<string?> RestoreOneAsync(ActivityEntry entry, string? newName, CancellationToken cancellationToken)
+    {
+        var original = entry.Path.TrimEnd('/').Split('/')[^1];
+        var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { newName ?? original };
+        while (true)
+        {
+            try
+            {
+                await cloud.RestoreAsync(entry.RemoteId!, newName, cancellationToken);
+                return newName;
+            }
+            catch (CloudException error) when (error.NameTaken && tried.Count < 10)
+            {
+                newName = TrashRules.FreeName(
+                    original, entry.Path.EndsWith('/'), n => tried.Contains(n) || OccupiedHere(entry, n));
+                tried.Add(newName);
+            }
+        }
     }
 
     public Task<(long Used, long Total)> GetQuotaAsync(CancellationToken cancellationToken) =>
@@ -318,11 +466,8 @@ public sealed class SyncService(
         return Task.CompletedTask;
     }, CancellationToken.None);
 
-    public Task SetThemeAsync(AppTheme theme) => LockedAsync(() =>
-    {
-        Save(Config with { Theme = theme });
-        return Task.CompletedTask;
-    }, CancellationToken.None);
+    /// <summary>No espera el turno: no toca la sincronización y no debe perderse al cerrar.</summary>
+    public void SetTheme(AppTheme theme) => Save(Config with { Theme = theme });
 
     /// <summary>La persona confirma los borrados retenidos: se harán en el siguiente ciclo.</summary>
     public Task ApproveDeletionsAsync(string id) => LockedAsync(() =>

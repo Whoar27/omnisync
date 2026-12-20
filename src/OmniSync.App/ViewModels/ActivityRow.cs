@@ -15,6 +15,11 @@ public sealed class ActivityRow(ActivityEntry entry, string? root = null)
 
     public ActivityEntry Entry => entry;
 
+    public bool IsFolder => entry.Path.EndsWith('/');
+
+    /// <summary>En la Papelera, las carpetas se pueden abrir.</summary>
+    public Visibility EnterVisibility => IsFolder ? Visibility.Visible : Visibility.Hidden;
+
     /// <summary>Lo borrado antes de guardar su identificador no se puede restaurar.</summary>
     public Visibility RestoreVisibility => entry.RemoteId is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -57,7 +62,17 @@ public sealed class ActivityRow(ActivityEntry entry, string? root = null)
         _ => "",
     };
 
+    private string Location
+    {
+        get
+        {
+            var path = entry.Path.TrimEnd('/');
+            var cut = path.LastIndexOf('/');
+            return cut < 0 ? entry.Folder : entry.Folder + "/" + path[..cut];
+        }
+    }
+
     /// <summary>Carpeta y momento: la hora si es de hoy, la fecha si no.</summary>
-    public string Where => entry.Folder + " · "
+    public string Where => Location + " · "
         + entry.At.ToString(entry.At.Date == DateTime.Today ? "t" : "g", CultureInfo.CurrentCulture);
 }

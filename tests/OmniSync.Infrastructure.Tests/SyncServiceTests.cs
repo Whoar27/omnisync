@@ -163,11 +163,69 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
         await _service.SyncAllAsync(default);
         var deleted = _service.Deletions.Single(d => d.Path == (wholeFolder ? "sub/" : "sub/a.txt"));
 
-        Assert.Equal(0, await _service.RestoreAsync(deleted, default));
+        Assert.Equal(0, (await _service.RestoreAsync(deleted, default)).Failed);
         await _service.SyncAllAsync(default);
 
         Assert.Equal("contenido", File.ReadAllText(Path.Combine(root, "sub", "a.txt")));
         Assert.Empty(_service.Deletions);
+    }
+
+    [Fact]
+    public async Task One_file_of_a_deleted_folder_comes_back_and_the_rest_stays_in_the_trash()
+    {
+        var root = await SyncedAsync(("sub/a.txt", "uno"), ("sub/b.txt", "dos"));
+        Directory.Delete(Path.Combine(root, "sub"), recursive: true);
+        await _service.SyncAllAsync(default);
+
+        await _service.RestoreAsync(_service.Deletions.Single(d => d.Path == "sub/a.txt"), default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal("uno", File.ReadAllText(Path.Combine(root, "sub", "a.txt")));
+        Assert.False(File.Exists(Path.Combine(root, "sub", "b.txt")));
+        Assert.Equal(["sub/", "sub/b.txt"], _service.Deletions.Select(d => d.Path).Order());
+
+        await _service.RestoreAsync(_service.Deletions.Single(d => d.Path == "sub/"), default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal("dos", File.ReadAllText(Path.Combine(root, "sub", "b.txt")));
+        Assert.Empty(_service.Deletions);
+    }
+
+    [Theory]
+    [InlineData(false)] // El nuevo todavía no se ha subido.
+    [InlineData(true)]
+    public async Task Restoring_over_a_newer_file_with_the_same_name_keeps_both(bool uploaded)
+    {
+        var root = await SyncedAsync(("a.txt", "viejo"));
+        File.Delete(Path.Combine(root, "a.txt"));
+        await _service.SyncAllAsync(default);
+        File.WriteAllText(Path.Combine(root, "a.txt"), "nuevo");
+        if (uploaded)
+        {
+            await _service.SyncAllAsync(default);
+        }
+
+        var deleted = _service.Deletions.Single();
+        Assert.Equal("a (restaurado).txt", _service.PreviewRestore(deleted).NewName);
+        await _service.RestoreAsync(deleted, default);
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal("nuevo", File.ReadAllText(Path.Combine(root, "a.txt")));
+        Assert.Equal("viejo", File.ReadAllText(Path.Combine(root, "a (restaurado).txt")));
+    }
+
+    private async Task<string> SyncedAsync(params (string Path, string Text)[] files)
+    {
+        await AddAsync("Documentos", 3);
+        var root = _service.Config.Folders[0].LocalPath;
+        foreach (var (path, text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, path))!);
+            File.WriteAllText(Path.Combine(root, path), text);
+        }
+
+        await _service.SyncAllAsync(default);
+        return root;
     }
 
     [Fact]

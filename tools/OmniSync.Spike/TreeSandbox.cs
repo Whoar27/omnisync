@@ -14,7 +14,7 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
     private readonly HashSet<string> _owned = new(StringComparer.Ordinal) { testsFolderId };
     private readonly HashSet<string> _issued = new(StringComparer.Ordinal); // Direcciones que dio Graph.
 
-    [GeneratedRegex("^(?<id>[^/:]+)((?<action>/(content|children|delta))|(?<named>:/[^/:]+:/(content|createUploadSession)))?$")]
+    [GeneratedRegex("^(?<id>[^/:]+)((?<action>/(content|children|delta|restore))|(?<named>:/[^/:]+:/(content|createUploadSession)))?$")]
     private static partial Regex ItemPath();
 
     public bool IsAllowed(HttpMethod method, Uri uri, bool withToken, string? body)
@@ -56,7 +56,7 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
 
         if (method == HttpMethod.Post)
         {
-            return action == "/children" || named.EndsWith(":/createUploadSession", StringComparison.Ordinal);
+            return action is "/children" or "/restore" || named.EndsWith(":/createUploadSession", StringComparison.Ordinal);
         }
 
         if (method == HttpMethod.Put)

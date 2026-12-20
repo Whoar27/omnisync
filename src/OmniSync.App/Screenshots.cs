@@ -130,6 +130,12 @@ internal static class Screenshots
             model.Section = section;
             Capture($"7-{(int)section}-{section}-oscuro");
         }
+
+        var darkDialog = new Dialog(window, "Quitar carpeta", "La carpeta dejará de sincronizarse. No se borra ningún archivo.", "Quitar", cancellable: true);
+        darkDialog.Show();
+        darkDialog.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Write(darkDialog, Path.Combine(folder, "9-Dialogo-oscuro.png"));
+        darkDialog.Close();
     }
 
     private static void Write(Window window, string path)

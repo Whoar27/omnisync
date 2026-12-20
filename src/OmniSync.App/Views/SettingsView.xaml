@@ -33,12 +33,24 @@
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Apariencia" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="Como Windows" GroupName="Theme" Margin="0,0,20,0"
-                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=0}" />
-                        <RadioButton Content="Claro" GroupName="Theme" Margin="0,0,20,0"
-                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=1}" />
-                        <RadioButton Content="Oscuro" GroupName="Theme"
-                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=2}" />
+                        <RadioButton Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="Como Windows"
+                                     AutomationProperties.Name="Como Windows"
+                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=0}">
+                            <Grid>
+                                <views:ThemeSample Theme="Light" />
+                                <views:ThemeSample Theme="Dark" Clip="M70,0 L132,0 132,80 52,80 Z" />
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="Claro"
+                                     AutomationProperties.Name="Claro"
+                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=1}">
+                            <views:ThemeSample Theme="Light" />
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource ThemeCard}" GroupName="Theme" Tag="Oscuro"
+                                     AutomationProperties.Name="Oscuro"
+                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=2}">
+                            <views:ThemeSample Theme="Dark" />
+                        </RadioButton>
                     </StackPanel>
                 </Border>
 

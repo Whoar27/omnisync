@@ -72,6 +72,7 @@ no debe causar daño.
 | Cursor de cambios caducado (410) | Listado completo sin borrar nada automáticamente |
 | Archivo sacado en la nube de la carpeta sincronizada | Va a la Papelera de Windows, como un borrado |
 | Límite de peticiones (429) | Respetar Retry-After |
+| Archivo renombrado, borrado o cambiado con la subida a medias | Se cancela esa subida: reserva el nombre en OneDrive |
 | Papelera desactivada, o algo que no cabe en ella | Se comprueba antes: no se borra y se avisa |
 | Sesión revocada o cuenta distinta | Pausar; no mezclar datos de otra cuenta |
 | Carpeta borrada en un lado con algo nuevo en el otro | Se recupera la carpeta |

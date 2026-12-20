@@ -122,6 +122,22 @@ public sealed class GraphDrive(
         return Node(await ReadAsync(response, cancellationToken));
     }
 
+    public async Task CancelUploadAsync(string url, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.DeleteAsync(new Uri(url), cancellationToken);
+            if (!response.IsSuccessStatusCode && response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.Gone))
+            {
+                throw Rejected(response);
+            }
+        }
+        catch (Exception error) when (IsNetwork(error, cancellationToken))
+        {
+            throw new CloudException("No se pudo cancelar una subida anterior.", error);
+        }
+    }
+
     public async Task<RemoteNode> UploadAsync(
         string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken)
     {

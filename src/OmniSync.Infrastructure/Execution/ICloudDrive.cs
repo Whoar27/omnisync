@@ -59,6 +59,9 @@ public interface ICloudDrive
     Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken);
 
     /// <param name="replaceETag">Null para un archivo nuevo, que no debe existir.</param>
+    /// <summary>Abandona una subida a medias. Mientras exista, su nombre queda reservado.</summary>
+    Task CancelUploadAsync(string url, CancellationToken cancellationToken);
+
     Task<RemoteNode> UploadAsync(
         string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken);
 

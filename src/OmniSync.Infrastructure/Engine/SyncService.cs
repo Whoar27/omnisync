@@ -206,12 +206,25 @@ public sealed class SyncService(
     }, cancellationToken);
 
     /// <summary>Deja de sincronizar. No borra ningún archivo, ni aquí ni en la nube.</summary>
-    public Task RemoveFolderAsync(string id) => LockedAsync(() =>
+    public Task RemoveFolderAsync(string id) => LockedAsync(async () =>
     {
+        foreach (var session in store.GetUploadSessions(id))
+        {
+            try
+            {
+                await cloud.CancelUploadAsync(session.Url, CancellationToken.None);
+            }
+            catch (CloudException)
+            {
+                // OneDrive la descartará sola a los pocos días.
+            }
+
+            store.ForgetUploadSession(id, session.Path);
+        }
+
         Save(Config with { Folders = Config.Folders.Where(f => f.Id != id).ToList() });
         store.ResetPair(id);
         Forget(id);
-        return Task.CompletedTask;
     }, CancellationToken.None);
 
     public Task SetPausedAsync(bool paused) => LockedAsync(() =>

@@ -123,16 +123,34 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
     /// <summary>La sesión que se pidió continuar en la última subida.</summary>
     public string? ResumedFrom { get; private set; }
 
+    /// <summary>Subidas sin terminar: como en OneDrive, reservan su nombre.</summary>
+    public Dictionary<string, string> OpenSessions { get; } = [];
+
+    public Task CancelUploadAsync(string url, CancellationToken cancellationToken)
+    {
+        OpenSessions.Remove(url);
+        return Task.CompletedTask;
+    }
+
     public Task<RemoteNode> UploadAsync(
         string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken)
     {
         ResumedFrom = transfer?.ResumeUrl;
+        var key = $"{parentId}/{name}".ToUpperInvariant();
+        if (OpenSessions.Any(s => s.Value == key && s.Key != transfer?.ResumeUrl))
+        {
+            throw new CloudException("El nombre está reservado por otra subida (409).");
+        }
+
         if (CutUpload)
         {
             CutUpload = false;
+            OpenSessions["https://subidas.example/sesion"] = key;
             transfer?.SessionChanged("https://subidas.example/sesion");
             throw new CloudException("Se cortó la subida.");
         }
+
+        OpenSessions.Remove(transfer?.ResumeUrl ?? "");
 
         using var memory = new MemoryStream();
         content.CopyTo(memory);

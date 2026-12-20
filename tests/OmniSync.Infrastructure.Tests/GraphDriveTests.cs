@@ -240,4 +240,17 @@ public sealed class GraphDriveTests
         Assert.Equal(expected, Encoding.UTF8.GetString(destination.ToArray()));
         Assert.Equal(2, handler.Requests.Count);
     }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task An_abandoned_upload_is_cancelled_without_the_token(HttpStatusCode answer)
+    {
+        var (drive, handler) = Create(_ => new HttpResponseMessage(answer));
+
+        await drive.CancelUploadAsync("https://subidas.example/s", default);
+
+        var sent = Assert.Single(handler.Requests);
+        Assert.Equal((HttpMethod.Delete, false), (sent.Method, sent.WithToken));
+    }
 }

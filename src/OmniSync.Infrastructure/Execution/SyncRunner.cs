@@ -30,6 +30,11 @@ public sealed class SyncRunner(
         for (var round = 1; ; round++)
         {
             var plan = await PlanAsync(approvedDeletions, cancellationToken);
+            if (plan.Status == PlanStatus.Ready)
+            {
+                await _executor.CancelAbandonedUploadsAsync(plan, cancellationToken);
+            }
+
             if (plan.Status != PlanStatus.Ready || plan.Operations.Count == 0)
             {
                 if (plan.Status == PlanStatus.Ready && plan.HeldDeletions.Count == 0)

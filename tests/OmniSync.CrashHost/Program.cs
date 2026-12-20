@@ -39,6 +39,8 @@ internal sealed class HangingCloud(RemoteNode node, byte[] bytes, string signal)
         return Hang();
     }
 
+    public Task CancelUploadAsync(string url, CancellationToken cancellationToken) => Task.CompletedTask;
+
     public async Task<RemoteNode> UploadAsync(
         string parentId, string name, Stream content, string? replaceETag, UploadTransfer? transfer, CancellationToken cancellationToken)
     {

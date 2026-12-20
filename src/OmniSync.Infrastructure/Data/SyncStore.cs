@@ -12,6 +12,8 @@ public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKin
 /// <param name="Path">Termina en «/» si es una carpeta.</param>
 public sealed record ActivityEntry(DateTimeOffset At, string Folder, OperationType Type, string Path);
 
+public sealed record UploadSession(string Path, FileContent Content, string Url);
+
 public sealed record PendingOperation(long Id, OperationType Type, string Path, string? NewPath);
 
 /// <summary>
@@ -262,6 +264,12 @@ public sealed class SyncStore : IDisposable
         ("$p", pair), ("$k", Key(path)), ("$s", content.Size), ("$h", content.Hash), ("$t", target), ("$u", url),
         ("$c", DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
 
+    /// <summary>Todas las subidas a medias de un par. La ruta viene en mayúsculas.</summary>
+    public IReadOnlyList<UploadSession> GetUploadSessions(string pair) => Query(
+        "SELECT key, size, hash, url FROM upload_session WHERE pair = $p",
+        r => new UploadSession(r.GetString(0), new FileContent(r.GetInt64(1), r.GetString(2)), r.GetString(3)),
+        ("$p", pair));
+
     public void ForgetUploadSession(string pair, string path) =>
         Execute("DELETE FROM upload_session WHERE pair = $p AND key = $k", ("$p", pair), ("$k", Key(path)));
 
@@ -329,7 +337,7 @@ public sealed class SyncStore : IDisposable
     /// </summary>
     public void ResetPair(string pair) => InTransaction(() =>
     {
-        foreach (var table in (string[])["base_item", "remote_node", "remote_cursor", "cycle", "upload_session"])
+        foreach (var table in (string[])["base_item", "remote_node", "remote_cursor", "cycle"])
         {
             Execute($"DELETE FROM {table} WHERE pair = $p", ("$p", pair));
         }

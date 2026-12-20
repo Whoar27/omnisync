@@ -29,6 +29,36 @@ public sealed class PlanExecutor(
 
     private sealed class ChangedException(string message) : Exception(message);
 
+    /// <summary>
+    /// Cancela las subidas a medias que ya no se van a continuar: el archivo se renombró, se borró o
+    /// cambió. Si se quedan, OneDrive no deja usar su nombre.
+    /// </summary>
+    public async Task CancelAbandonedUploadsAsync(SyncPlan plan, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        foreach (var session in store.GetUploadSessions(pair.Id))
+        {
+            var wanted = plan.Operations.Any(o => o.Type == OperationType.Upload
+                && string.Equals(o.Path, session.Path, StringComparison.OrdinalIgnoreCase)
+                && o.Local?.Content == session.Content);
+            if (wanted)
+            {
+                continue;
+            }
+
+            try
+            {
+                await cloud.CancelUploadAsync(session.Url, cancellationToken);
+                store.ForgetUploadSession(pair.Id, session.Path);
+            }
+            catch (CloudException)
+            {
+                // Se intenta de nuevo en el próximo ciclo.
+            }
+        }
+    }
+
     public async Task<ExecutionResult> ExecuteAsync(SyncPlan plan, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);

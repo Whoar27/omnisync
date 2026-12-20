@@ -116,6 +116,7 @@ internal sealed class Rig : IDisposable, IRecycleBin
                 return;
             }
 
+            await Executor.CancelAbandonedUploadsAsync(plan); // Como hace SyncRunner.
             var result = await Executor.ExecuteAsync(plan);
             Assert.Empty(result.Skipped.Select(s => $"{s.Path}: {s.Reason}"));
         }
@@ -191,6 +192,25 @@ public sealed class PlanExecutorTests : IDisposable
         Assert.Equal("0123456789", rig.Read("a.txt"));
         Assert.False(File.Exists(part));
         Assert.Equal(already == "0123" ? 4 : 0, rig.Cloud.ResumedAt);
+    }
+
+    [Fact]
+    public async Task Renaming_a_half_uploaded_file_frees_its_old_name()
+    {
+        using var rig = new Rig();
+        rig.Write("grande.bin", "contenido grande");
+        rig.Cloud.CutUpload = true;
+        await rig.Runner().RunAsync();
+
+        File.Move(rig.Full("grande.bin"), rig.Full("renombrado.bin"));
+        var renamed = await rig.Runner().RunAsync();
+        rig.Write("grande.bin", "otro archivo con el nombre de antes");
+        var reused = await rig.Runner().RunAsync();
+
+        Assert.Empty(renamed.Skipped);
+        Assert.Empty(reused.Skipped);
+        Assert.Empty(rig.Cloud.OpenSessions);
+        Assert.Equal(rig.LocalState(), rig.CloudState());
     }
 
     [Fact]

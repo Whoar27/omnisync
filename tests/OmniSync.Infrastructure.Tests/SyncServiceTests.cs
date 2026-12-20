@@ -119,6 +119,7 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
 
         await _service.SyncAllAsync(default);
         Assert.Equal("Sin cambios", _service.Status[0].Detail);
+        Assert.StartsWith("2 subidos a las ", _service.Status[0].LastChange, StringComparison.Ordinal);
 
         using var again = Create();
         Assert.Equal(["f0.txt", "f1.txt"], again.Activity.Select(a => a.Path).Order());

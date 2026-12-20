@@ -11,6 +11,7 @@ using OmniSync.Infrastructure.Data;
 using OmniSync.Infrastructure.Engine;
 using OmniSync.Infrastructure.Execution;
 using OmniSync.Infrastructure.Graph;
+using OmniSync.Infrastructure.Local;
 using Forms = System.Windows.Forms;
 
 namespace OmniSync.App;
@@ -18,6 +19,7 @@ namespace OmniSync.App;
 public partial class App : Application, IDisposable
 {
     private const string InstanceName = "OmniSync.Instancia";
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
 
     private Mutex? _instance;
@@ -30,6 +32,7 @@ public partial class App : Application, IDisposable
     private bool _exiting;
     private bool _refreshQueued;
     private TrayFlyout? _flyout;
+    private FolderWatcher? _watcher;
     private HashSet<string> _alerted = [];
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -79,6 +82,7 @@ public partial class App : Application, IDisposable
             _show, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
 
         _flyout = new TrayFlyout(_model, ShowWindow);
+        _watcher = new FolderWatcher(Quiet, () => Dispatcher.BeginInvoke(async () => await _model.SyncAsync()));
         _service!.Changed += (_, _) => Dispatcher.BeginInvoke(QueueRefresh);
         var timer = new DispatcherTimer { Interval = Interval };
         timer.Tick += async (_, _) => await _model.SyncAsync();
@@ -92,6 +96,7 @@ public partial class App : Application, IDisposable
         }
 
         await _model.StartAsync();
+        QueueRefresh(); // Empieza a vigilar aunque no haya habido cambios.
         if (background && _model.Step != Screen.Status)
         {
             ShowWindow();
@@ -108,6 +113,7 @@ public partial class App : Application, IDisposable
     {
         _showWait?.Unregister(null);
         _tray?.Dispose();
+        _watcher?.Dispose();
         _model?.Dispose();
         _http?.Dispose();
         _show?.Dispose();
@@ -155,6 +161,7 @@ public partial class App : Application, IDisposable
         {
             _refreshQueued = false;
             _model!.Refresh();
+            _watcher!.Watch(_service!.Config.Folders.Select(f => f.LocalPath));
             UpdateTray();
         });
     }

@@ -47,7 +47,8 @@ public sealed class FolderRow(FolderStatus status)
     {
         FolderState.Syncing => "Sincronizando… " + status.Detail,
         FolderState.UpToDate => "Al día · " + status.LastSync?.ToString("t", CultureInfo.CurrentCulture)
-            + (status.Detail is null ? "" : " · " + status.Detail),
+            + (status.Detail is null ? "" : " · " + status.Detail)
+            + (status.Detail == "Sin cambios" && status.LastChange is not null ? " · lo último: " + status.LastChange : ""),
         FolderState.NeedsConfirmation => "Espera tu decisión",
         FolderState.Problem => "Necesita atención",
         _ => "Pendiente",

@@ -1,3 +1,4 @@
+using System.Globalization;
 using OmniSync.Core.Setup;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Data;
@@ -20,7 +21,8 @@ public sealed record FolderStatus(
     string? Message = null,
     DateTimeOffset? LastSync = null,
     IReadOnlyList<string>? HeldDeletions = null,
-    string? Detail = null);
+    string? Detail = null,
+    string? LastChange = null);
 
 /// <summary>Carpetas protegidas en este equipo.</summary>
 public sealed record FolderLimits(IReadOnlyList<string> System, IReadOnlyList<string> Containers);
@@ -253,7 +255,11 @@ public sealed class SyncService(
 
             // El escaneo y la base son síncronos: fuera del hilo de la interfaz.
             var result = await Task.Run(() => runner.RunAsync(approved, cancellationToken), cancellationToken);
-            Report(Describe(folder, result, previous.LastSync) with { Detail = Summarize(done) });
+            var summary = Summarize(done);
+            var lastChange = done.Count > 0
+                ? $"{summary} a las {DateTime.Now.ToString("t", CultureInfo.CurrentCulture)}"
+                : previous.LastChange;
+            Report(Describe(folder, result, previous.LastSync) with { Detail = summary, LastChange = lastChange });
         }
         catch (OperationCanceledException)
         {

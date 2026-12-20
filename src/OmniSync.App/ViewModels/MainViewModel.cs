@@ -34,6 +34,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 {
     private CancellationTokenSource _sync = new();
     private bool _syncing;
+    private bool _again;
     private Screen _step;
     private string _accountName = "";
     private string _person = "";
@@ -316,15 +317,26 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public async Task SyncAsync()
     {
-        if (service is null || _syncing || Step != Screen.Status || Paused)
+        if (service is null || Step != Screen.Status || Paused)
         {
+            return;
+        }
+
+        if (_syncing)
+        {
+            _again = true;
             return;
         }
 
         _syncing = true;
         try
         {
-            await service.SyncAllAsync(_sync.Token);
+            do
+            {
+                _again = false;
+                await service.SyncAllAsync(_sync.Token);
+            }
+            while (_again && !Paused);
         }
         catch (OperationCanceledException)
         {

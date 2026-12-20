@@ -3,11 +3,6 @@
         <app:IndexConverter x:Key="Index" />
     </UserControl.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Bottom" Style="{StaticResource Footer}">
-            <DockPanel LastChildFill="False">
-                <Button DockPanel.Dock="Left" Content="Cerrar sesión" Click="OnSignOut" />
-            </DockPanel>
-        </Border>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="28,24,28,10">
                 <TextBlock Style="{StaticResource Title}" Text="Configuración" />
@@ -55,6 +50,19 @@
                             <views:ThemeSample Theme="Dark" />
                         </RadioButton>
                     </StackPanel>
+                </Border>
+
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Sesión" />
+                <Border Style="{StaticResource Card}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Cerrar sesión" Click="OnSignOut" VerticalAlignment="Center"
+                                Foreground="{DynamicResource Brush.Danger}" />
+                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Body}" Text="{Binding AccountName}" />
+                            <TextBlock Style="{StaticResource Muted}"
+                                       Text="Tus carpetas y archivos se quedan como están, pero dejan de sincronizarse hasta que vuelvas a entrar." />
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
 
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Acerca de" />

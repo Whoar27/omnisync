@@ -75,6 +75,9 @@ public interface ICloudDrive
 
     Task<bool> HasChildrenAsync(string folderId, CancellationToken cancellationToken);
 
+    /// <summary>Saca algo de la papelera de la nube. Solo existe en cuentas personales.</summary>
+    Task RestoreAsync(string id, CancellationToken cancellationToken);
+
     /// <summary>Envía a la papelera de la nube.</summary>
     Task RecycleAsync(string id, string? eTag, CancellationToken cancellationToken);
 }

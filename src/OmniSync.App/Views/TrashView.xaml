@@ -8,12 +8,23 @@
         <DockPanel Margin="28,24,28,10">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                 <TextBlock Style="{StaticResource Title}" Text="Papelera" />
-                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="OmniSync nunca borra para siempre. Estos son los últimos borrados que sincronizó: los de Windows se recuperan desde su Papelera. Los de OneDrive, de momento, solo puede recuperarlos el titular de la cuenta." />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="OmniSync nunca borra para siempre. Restaurar lo recupera en OneDrive y vuelve a descargarlo aquí; OneDrive lo guarda unos 30 días." />
                 <TextBlock Style="{StaticResource Muted}" Margin="0,12,0,0" Text="No hay borrados recientes." Visibility="{Binding NoTrashVisibility}" />
             </StackPanel>
-            <ListBox ItemsSource="{Binding Trash}" ItemTemplate="{StaticResource ActivityTemplate}"
-                     Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Brush.Text}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Trash}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,0,8,0">
+                                <Button DockPanel.Dock="Right" Content="Restaurar" VerticalAlignment="Center" Margin="12,0,0,0"
+                                        Click="OnRestore" Visibility="{Binding RestoreVisibility}" />
+                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ActivityTemplate}"
+                                                Focusable="False" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
         </DockPanel>
     </DockPanel>
 </UserControl>

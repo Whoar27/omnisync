@@ -1,3 +1,4 @@
+using Microsoft.Identity.Client;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -336,6 +337,41 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     private ActivityRow Row(ActivityEntry entry) => new(
         entry, service?.Config.Folders.FirstOrDefault(f => f.Name == entry.Folder)?.LocalPath);
 
+    private IReadOnlyList<ActivityEntry> _shownTrash = [];
+
+    public void ShowTrash(IReadOnlyList<ActivityEntry> deletions)
+    {
+        ArgumentNullException.ThrowIfNull(deletions);
+        if (deletions.SequenceEqual(_shownTrash))
+        {
+            return;
+        }
+
+        _shownTrash = deletions;
+        Trash.Clear();
+        foreach (var entry in deletions)
+        {
+            Trash.Add(Row(entry));
+        }
+
+        Raise(nameof(NoTrashVisibility));
+    }
+
+    /// <summary>Qué pasó, para contárselo a la persona.</summary>
+    public async Task<(bool Done, string Message)> RestoreAsync(ActivityEntry entry)
+    {
+        try
+        {
+            var failed = await service!.RestoreAsync(entry, CancellationToken.None);
+            _ = SyncAsync();
+            return (true, failed == 0 ? "" : $"No se pudieron restaurar {failed} elementos de dentro.");
+        }
+        catch (Exception error) when (error is CloudException or OperationCanceledException or MsalException)
+        {
+            return (false, error.Message);
+        }
+    }
+
     public async Task LoadStorageAsync()
     {
         if (service is null)
@@ -459,6 +495,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             ShowTransfer(service.CurrentTransfer);
             Show(service.Status);
             ShowActivity(service.Activity);
+            ShowTrash(service.Deletions);
         }
     }
 
@@ -503,14 +540,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             Activity.Add(Row(entry));
         }
 
-        Trash.Clear();
-        foreach (var entry in entries.Where(e => e.Type is OperationType.RecycleLocal or OperationType.RecycleRemote))
-        {
-            Trash.Add(Row(entry));
-        }
-
         Raise(nameof(NoActivityVisibility));
-        Raise(nameof(NoTrashVisibility));
     }
 
     public void Dispose() => _sync.Dispose();

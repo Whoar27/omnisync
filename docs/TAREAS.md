@@ -41,9 +41,9 @@ Ninguna.
 - [x] Panel junto al reloj con encabezado, símbolo de estado y menú del engranaje.
 - [x] Se cancelan las subidas abandonadas (renombrar a medias daba error 409).
 - [x] Las acciones del panel van en el menú del engranaje, que se abre hacia dentro.
-- [ ] Recuperar desde la app lo borrado en OneDrive (los usuarios no entran a la web).
 - [ ] Poder editar o borrar un archivo mientras se sube (hoy queda bloqueado).
 - [x] Barras de desplazamiento finas; tabla de Archivos con encabezado fijo y borrar a la Papelera.
+- [x] Restaurar desde la Papelera de la app.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

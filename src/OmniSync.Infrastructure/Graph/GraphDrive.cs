@@ -251,6 +251,21 @@ public sealed class GraphDrive(
         return page.GetProperty("value").GetArrayLength() > 0;
     }
 
+    public async Task RestoreAsync(string id, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            () => Request(HttpMethod.Post, $"{Api}/items/{Escape(id)}/restore", Json(new JsonObject())), cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new CloudException(response.StatusCode switch
+            {
+                HttpStatusCode.NotFound => "Ya no está en la papelera de OneDrive.",
+                HttpStatusCode.Conflict => "Ya hay algo con ese nombre en OneDrive.",
+                _ => $"OneDrive no pudo restaurarlo ({(int)response.StatusCode}).",
+            });
+        }
+    }
+
     public async Task RecycleAsync(string id, string? eTag, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(

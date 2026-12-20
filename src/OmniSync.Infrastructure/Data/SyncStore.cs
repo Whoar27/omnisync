@@ -10,7 +10,8 @@ public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKin
 
 /// <summary>Algo que se hizo con un archivo o carpeta, para contárselo a la persona.</summary>
 /// <param name="Path">Termina en «/» si es una carpeta.</param>
-public sealed record ActivityEntry(DateTimeOffset At, string Folder, OperationType Type, string Path);
+public sealed record ActivityEntry(
+    DateTimeOffset At, string Folder, OperationType Type, string Path, string? RemoteId = null, long Id = 0);
 
 public sealed record UploadSession(string Path, FileContent Content, string Url);
 
@@ -22,7 +23,7 @@ public sealed record PendingOperation(long Id, OperationType Type, string Path, 
 /// </summary>
 public sealed class SyncStore : IDisposable
 {
-    private const int SchemaVersion = 3;
+    private const int SchemaVersion = 4;
 
     // Microsoft descarta las sesiones de subida a los pocos días.
     private static readonly TimeSpan UploadKept = TimeSpan.FromDays(7);
@@ -135,6 +136,17 @@ public sealed class SyncStore : IDisposable
                         pair TEXT, key TEXT, size INTEGER NOT NULL, hash TEXT NOT NULL, target TEXT NOT NULL,
                         url TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (pair, key));
                     PRAGMA user_version = 3;
+                    """);
+                transaction.Commit();
+            }
+
+            if (version < 4)
+            {
+                // Para poder restaurar lo borrado hay que saber qué elemento de la nube era.
+                using var transaction = connection.BeginTransaction();
+                Run(connection, """
+                    ALTER TABLE activity ADD COLUMN remote_id TEXT;
+                    PRAGMA user_version = 4;
                     """);
                 transaction.Commit();
             }
@@ -275,22 +287,37 @@ public sealed class SyncStore : IDisposable
 
     // ---- Actividad ----
 
-    public void AddActivity(ActivityEntry entry) => InTransaction(() =>
+    /// <returns>El número de la anotación.</returns>
+    public long AddActivity(ActivityEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
-        Execute(
-            "INSERT INTO activity (at, folder, type, path) VALUES ($a, $f, $t, $p)",
-            ("$a", entry.At.ToUnixTimeMilliseconds()), ("$f", entry.Folder), ("$t", (int)entry.Type), ("$p", entry.Path));
-        Execute("DELETE FROM activity WHERE id <= (SELECT MAX(id) FROM activity) - $k", ("$k", ActivityKept));
-    });
+        long id = 0;
+        InTransaction(() =>
+        {
+            Execute(
+                "INSERT INTO activity (at, folder, type, path, remote_id) VALUES ($a, $f, $t, $p, $r)",
+                ("$a", entry.At.ToUnixTimeMilliseconds()), ("$f", entry.Folder), ("$t", (int)entry.Type), ("$p", entry.Path),
+                ("$r", entry.RemoteId));
+            id = Query("SELECT last_insert_rowid()", r => r.GetInt64(0)).Single();
+            Execute("DELETE FROM activity WHERE id <= $k", ("$k", id - ActivityKept));
+        });
+        return id;
+    }
 
     /// <summary>De la más reciente a la más antigua.</summary>
-    public IReadOnlyList<ActivityEntry> GetActivity(int limit) => Query(
-        "SELECT at, folder, type, path FROM activity ORDER BY id DESC LIMIT $l",
+    public IReadOnlyList<ActivityEntry> GetActivity(int limit) => ReadActivity("", limit);
+
+    public IReadOnlyList<ActivityEntry> GetDeletions(int limit) => ReadActivity(
+        $"WHERE type IN ({(int)OperationType.RecycleLocal}, {(int)OperationType.RecycleRemote})", limit);
+
+    public void RemoveActivity(long id) => Execute("DELETE FROM activity WHERE id = $i", ("$i", id));
+
+    private List<ActivityEntry> ReadActivity(string filter, int limit) => Query(
+        $"SELECT at, folder, type, path, remote_id, id FROM activity {filter} ORDER BY id DESC LIMIT $l",
         r => new ActivityEntry(
             DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(0)).ToLocalTime(),
-            r.GetString(1), (OperationType)r.GetInt32(2), r.GetString(3)),
+            r.GetString(1), (OperationType)r.GetInt32(2), r.GetString(3), Text(r, 4), r.GetInt64(5)),
         ("$l", limit));
 
     // ---- Nube ----

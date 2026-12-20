@@ -44,10 +44,16 @@ internal static class Screenshots
             new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.Download, "notas.txt"),
             new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.CreateRemoteFolder, "informes/2026/"),
             new ActivityEntry(DateTimeOffset.Now, "Documentos", OperationType.Upload, "contrato.pdf"),
-            new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg"),
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg", "id"),
         ]);
 
         model.ShowTransfer(new Transfer("Documentos", OperationType.Upload, "videos/archivo-prueba.bin", 42, 3, 12));
+
+        model.ShowTrash(
+        [
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-2), "Imágenes", OperationType.RecycleRemote, "vacaciones/foto-borrosa.jpg", "id", 1),
+            new ActivityEntry(DateTimeOffset.Now.AddDays(-3), "Documentos", OperationType.RecycleLocal, "borrador.docx", "id", 2),
+        ]);
 
         var flyout = new TrayFlyout(model, () => { }, () => { }) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
         flyout.Show();

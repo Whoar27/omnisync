@@ -141,6 +141,35 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
         Assert.Null(_service.CurrentTransfer);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deleted_things_can_be_brought_back(bool wholeFolder)
+    {
+        await AddAsync("Documentos", 3);
+        var root = _service.Config.Folders[0].LocalPath;
+        Directory.CreateDirectory(Path.Combine(root, "sub"));
+        File.WriteAllText(Path.Combine(root, "sub", "a.txt"), "contenido");
+        await _service.SyncAllAsync(default);
+        if (wholeFolder)
+        {
+            Directory.Delete(Path.Combine(root, "sub"), recursive: true);
+        }
+        else
+        {
+            File.Delete(Path.Combine(root, "sub", "a.txt"));
+        }
+
+        await _service.SyncAllAsync(default);
+        var deleted = _service.Deletions.Single(d => d.Path == (wholeFolder ? "sub/" : "sub/a.txt"));
+
+        Assert.Equal(0, await _service.RestoreAsync(deleted, default));
+        await _service.SyncAllAsync(default);
+
+        Assert.Equal("contenido", File.ReadAllText(Path.Combine(root, "sub", "a.txt")));
+        Assert.Empty(_service.Deletions);
+    }
+
     [Fact]
     public async Task It_tells_what_each_sync_did_and_remembers_it()
     {

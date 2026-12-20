@@ -186,9 +186,30 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
     public Task<bool> HasChildrenAsync(string folderId, CancellationToken cancellationToken) =>
         Task.FromResult(Nodes.Values.Any(n => n.ParentId == folderId));
 
+    private readonly Dictionary<string, (RemoteNode Node, byte[]? Content)> _bin = [];
+
+    public Task RestoreAsync(string id, CancellationToken cancellationToken)
+    {
+        if (!_bin.TryGetValue(id, out var item))
+        {
+            throw new CloudException("Ya no está en la papelera.");
+        }
+
+        RequireFree(item.Node.ParentId, item.Node.Name);
+        _bin.Remove(id);
+        Nodes[id] = item.Node with { ETag = "v" + ++_next };
+        if (item.Content is not null)
+        {
+            Contents[id] = item.Content;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task RecycleAsync(string id, string? eTag, CancellationToken cancellationToken)
     {
         var node = Current(id, eTag);
+        _bin[id] = (node, Contents.GetValueOrDefault(id));
         Recycled.Add(node.Name);
         Remove(id);
         return Task.CompletedTask;

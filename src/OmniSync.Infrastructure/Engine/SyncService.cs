@@ -61,6 +61,8 @@ public sealed class SyncService(
     private readonly Dictionary<string, Dictionary<string, SyncedFile?>> _synced = [];
     private readonly List<ActivityEntry> _activity = [.. store.GetActivity(ActivityShown)];
 
+    private readonly List<ActivityEntry> _deletions = [.. store.GetDeletions(ActivityShown)];
+
     public event EventHandler? Changed;
 
     public AppConfig Config { get; private set; } = configStore.Load();
@@ -129,6 +131,89 @@ public sealed class SyncService(
             return items.TryGetValue(path.Replace('\\', '/'), out var file)
                 && (file is null || (file.Size == size && file.ModifiedTicks == modifiedTicks));
         }
+    }
+
+    /// <summary>Lo borrado que se sincronizó, de lo más reciente a lo más antiguo.</summary>
+    public IReadOnlyList<ActivityEntry> Deletions
+    {
+        get
+        {
+            lock (_statusLock)
+            {
+                return [.. _deletions];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Saca de la papelera de OneDrive lo borrado; la siguiente sincronización lo descarga. Si era
+    /// algo de una carpeta borrada, o una carpeta con contenido, se restaura todo lo que haga falta.
+    /// </summary>
+    /// <returns>Cuántos elementos de dentro no se pudieron restaurar.</returns>
+    public async Task<int> RestoreAsync(ActivityEntry entry, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        if (entry.RemoteId is null)
+        {
+            throw new CloudException("Ese borrado es anterior a esta versión: no se puede restaurar desde aquí.");
+        }
+
+        var related = Deletions
+            .Where(d => d.Folder == entry.Folder && d.RemoteId is not null && d.Id != entry.Id)
+            .ToList();
+        var parents = related
+            .Where(d => d.Path.EndsWith('/') && entry.Path.StartsWith(d.Path, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(d => d.Path.Length);
+        var children = entry.Path.EndsWith('/')
+            ? related.Where(d => d.Path.StartsWith(entry.Path, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Path.Length)
+            : Enumerable.Empty<ActivityEntry>();
+
+        var restored = new List<ActivityEntry>();
+        var failed = 0;
+        foreach (var parent in parents.ToList())
+        {
+            try
+            {
+                await cloud.RestoreAsync(parent.RemoteId!, cancellationToken);
+                restored.Add(parent);
+            }
+            catch (CloudException)
+            {
+                // Puede que ya esté; si de verdad falta, fallará lo de dentro.
+            }
+        }
+
+        await cloud.RestoreAsync(entry.RemoteId, cancellationToken);
+        restored.Add(entry);
+
+        foreach (var child in children.ToList())
+        {
+            try
+            {
+                await cloud.RestoreAsync(child.RemoteId!, cancellationToken);
+                restored.Add(child);
+            }
+            catch (CloudException)
+            {
+                failed++;
+            }
+        }
+
+        lock (_statusLock)
+        {
+            _deletions.RemoveAll(d => restored.Any(r => r.Id == d.Id));
+            _activity.RemoveAll(d => restored.Any(r => r.Id == d.Id));
+        }
+
+        // La base de datos solo se toca con el turno, que puede tardar si hay una subida en curso.
+        _ = LockedAsync(() =>
+        {
+            restored.ForEach(r => store.RemoveActivity(r.Id));
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return failed;
     }
 
     public Task<(long Used, long Total)> GetQuotaAsync(CancellationToken cancellationToken) =>
@@ -346,11 +431,18 @@ public sealed class SyncService(
 
             done.Add(operation.Type);
             var kind = operation.Local?.Kind ?? operation.Remote?.Kind ?? operation.Base?.Kind;
+            var deletion = operation.Type is OperationType.RecycleLocal or OperationType.RecycleRemote;
             var entry = new ActivityEntry(
-                DateTimeOffset.Now, folder.Name, operation.Type, kind == ItemKind.Folder ? path + "/" : path);
-            store.AddActivity(entry);
+                DateTimeOffset.Now, folder.Name, operation.Type, kind == ItemKind.Folder ? path + "/" : path,
+                deletion ? operation.Remote?.RemoteId ?? operation.Base?.RemoteId : null);
+            entry = entry with { Id = store.AddActivity(entry) };
             lock (_statusLock)
             {
+                if (deletion)
+                {
+                    _deletions.Insert(0, entry);
+                }
+
                 _activity.Insert(0, entry);
                 if (_activity.Count > ActivityShown)
                 {

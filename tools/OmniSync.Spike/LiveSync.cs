@@ -127,6 +127,15 @@ internal static class LiveSync
             await Sync(two, one);
             Check("Borrar un archivo (va a las papeleras)", Same() && !File.Exists(one.Full("a-PC1.txt")));
 
+            var (_, before) = one.Store.GetRemoteItems("par", testRoot.Id);
+            var gone = before.Single(i => i.Path == "año #1 (50%).txt");
+            File.Delete(one.Full(gone.Path));
+            await Sync(one, two);
+            await drive.RestoreAsync(gone.RemoteId, default);
+            await Sync(one, two);
+            Check("Restaurar desde la papelera de OneDrive", Same() && File.Exists(two.Full(gone.Path))
+                && File.ReadAllText(two.Full(gone.Path)) == "tres");
+
             var (_, items) = one.Store.GetRemoteItems("par", testRoot.Id);
             var target = items.Single(i => i.Path == "a.txt");
             var stale = "\"version-antigua\"";

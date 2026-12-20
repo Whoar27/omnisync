@@ -54,3 +54,5 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 21. **El panel junto al reloj no tiene pie** (pedido del dueño): sus acciones van en el engranaje.
 22. **Sin enlaces a OneDrive en la web** (los usuarios no tienen acceso). Reemplaza en parte la 15:
     Archivos ya permite borrar, siempre a la Papelera de Windows, y el motor lo propaga.
+23. **Restaurar saca el elemento de la papelera de OneDrive** y el ciclo normal lo descarga. No se toca
+    la Papelera de Windows. Lo borrado antes de la versión 4 de la base no tiene botón.

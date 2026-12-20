@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using OmniSync.Core.Sync;
@@ -11,6 +12,11 @@ namespace OmniSync.App.ViewModels;
 public sealed class ActivityRow(ActivityEntry entry, string? root = null)
 {
     private ICommand? _open;
+
+    public ActivityEntry Entry => entry;
+
+    /// <summary>Lo borrado antes de guardar su identificador no se puede restaurar.</summary>
+    public Visibility RestoreVisibility => entry.RemoteId is null ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>Abre el archivo, o su carpeta si ya no está. Lo borrado no se abre.</summary>
     public ICommand Open => _open ??= new RelayCommand(

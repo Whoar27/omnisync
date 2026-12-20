@@ -262,7 +262,8 @@ public sealed class GraphDrive(
                 return;
             }
 
-            var code = ErrorCode(await response.Content.ReadAsStringAsync(cancellationToken));
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var code = ErrorCode(body);
 
             // Restaurar algo que ya está fuera de la papelera da este choque: está donde debe.
             if (code == "nameAlreadyExists" && await IsLiveAsync(id, cancellationToken))
@@ -281,14 +282,13 @@ public sealed class GraphDrive(
             throw new CloudException(response.StatusCode switch
             {
                 HttpStatusCode.NotFound => "Ya no se puede recuperar.",
-                HttpStatusCode.BadRequest when code == "invalidRequest" => "Ya no se puede recuperar.",
+                HttpStatusCode.BadRequest when IsUnsupported(body) => UnsupportedText,
                 HttpStatusCode.InsufficientStorage => "No hay espacio en la cuenta.",
                 _ => $"No se pudo restaurar ({(int)response.StatusCode} {code}).",
             })
             {
-                // Un elemento ya borrado para siempre a veces responde 400 invalidRequest en lugar de 404.
-                Missing = response.StatusCode == HttpStatusCode.NotFound
-                    || (response.StatusCode == HttpStatusCode.BadRequest && code == "invalidRequest"),
+                Missing = response.StatusCode == HttpStatusCode.NotFound,
+                Unsupported = response.StatusCode == HttpStatusCode.BadRequest && IsUnsupported(body),
             };
         }
     }
@@ -319,10 +319,32 @@ public sealed class GraphDrive(
             cancellationToken);
         if (response.StatusCode != HttpStatusCode.NoContent)
         {
-            var code = ErrorCode(await response.Content.ReadAsStringAsync(cancellationToken));
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var unsupported = response.StatusCode == HttpStatusCode.BadRequest && IsUnsupported(body);
             throw new CloudException(response.StatusCode == HttpStatusCode.InsufficientStorage
                 ? "No hay espacio en la cuenta."
-                : $"No se pudo borrar para siempre ({(int)response.StatusCode} {code}).");
+                : unsupported ? UnsupportedText : $"No se pudo borrar para siempre ({(int)response.StatusCode} {ErrorCode(body)}).")
+            {
+                Unsupported = unsupported,
+            };
+        }
+    }
+
+    private const string UnsupportedText =
+        "Esta cuenta no permite borrar para siempre. Lo que borres desaparecerá solo al cumplirse los 30 días.";
+
+    /// <summary>OneDrive responde 400 «API not found» cuando la cuenta no ofrece la operación.</summary>
+    private static bool IsUnsupported(string body)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            return json.RootElement.GetProperty("error").GetProperty("message").GetString()
+                ?.Contains("API not found", StringComparison.OrdinalIgnoreCase) == true;
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return false;
         }
     }
 

@@ -12,6 +12,9 @@ public sealed class CloudException : Exception
     /// <summary>El elemento ya no existe en la nube (por ejemplo, ya no está en su papelera).</summary>
     public bool Missing { get; init; }
 
+    /// <summary>La cuenta no ofrece esa operación (OneDrive responde «API not found»): repetirla no sirve.</summary>
+    public bool Unsupported { get; init; }
+
     public CloudException(string message)
         : base(message)
     {

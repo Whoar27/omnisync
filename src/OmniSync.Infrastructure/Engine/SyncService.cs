@@ -47,7 +47,7 @@ public sealed record RestorePreview(
 public sealed record RestoreResult(int Failed, string? NewName, string? FirstFailure = null);
 
 /// <param name="KeptLocal">Copias que siguen en la Papelera de Windows por no ser identificables.</param>
-public sealed record EmptyResult(int Removed, int Failed, int KeptLocal, string? FirstFailure);
+public sealed record EmptyResult(int Removed, int Failed, int KeptLocal, string? FirstFailure, bool Unsupported = false);
 
 /// <summary>Carpetas protegidas en este equipo.</summary>
 public sealed record FolderLimits(IReadOnlyList<string> System, IReadOnlyList<string> Containers);
@@ -285,6 +285,7 @@ public sealed class SyncService(
         var gone = new List<ActivityEntry>();
         var (kept, failed) = (0, 0);
         string? failure = null;
+        var unsupported = false;
 
         // Antes de sacar nada de la papelera se anota qué está en uso: sacar una carpeta devuelve
         // también lo que tenía dentro, y eso sí debe borrarse.
@@ -298,6 +299,11 @@ public sealed class SyncService(
 
         foreach (var top in kids[0])
         {
+            if (unsupported)
+            {
+                break; // La cuenta no permite borrar para siempre: no se sigue sacando cosas de la papelera.
+            }
+
             await PurgeAsync(top);
         }
 
@@ -309,7 +315,7 @@ public sealed class SyncService(
 
         gone.ForEach(g => store.RemoveActivity(g.Id));
         Changed?.Invoke(this, EventArgs.Empty);
-        return new EmptyResult(gone.Count, failed, kept, failure);
+        return new EmptyResult(gone.Count, failed, kept, failure, unsupported);
 
         void Fail(string path, string message)
         {
@@ -342,6 +348,7 @@ public sealed class SyncService(
                 }
                 catch (CloudException error)
                 {
+                    unsupported |= error.Unsupported;
                     Fail(item.Path, error.Message);
                     return false;
                 }
@@ -351,6 +358,12 @@ public sealed class SyncService(
             var insideDone = true;
             foreach (var child in kids[item.Id])
             {
+                if (unsupported)
+                {
+                    insideDone = false;
+                    break;
+                }
+
                 insideDone &= await PurgeAsync(child);
             }
 
@@ -371,6 +384,7 @@ public sealed class SyncService(
                 }
                 catch (CloudException error)
                 {
+                    unsupported |= error.Unsupported;
                     Fail(item.Path, error.Message);
                     try
                     {

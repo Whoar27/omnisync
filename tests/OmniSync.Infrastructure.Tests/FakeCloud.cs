@@ -199,8 +199,19 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
 
     public Task<bool> IsLiveAsync(string id, CancellationToken cancellationToken) => Task.FromResult(Nodes.ContainsKey(id));
 
+    /// <summary>Como una cuenta personal sin la operación de borrar para siempre.</summary>
+    public bool DestroyUnsupported { get; set; }
+
+    public int Destroys { get; private set; }
+
     public Task DestroyAsync(string id, CancellationToken cancellationToken)
     {
+        Destroys++;
+        if (DestroyUnsupported)
+        {
+            throw new CloudException("No disponible.") { Unsupported = true };
+        }
+
         if (!Nodes.ContainsKey(id))
         {
             throw new CloudException("No existe.");

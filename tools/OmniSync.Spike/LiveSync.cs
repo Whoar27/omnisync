@@ -127,6 +127,45 @@ internal static class LiveSync
                 }
             }
 
+            // El archivo de la contraseña: crear sin pisar, leerlo con tamaño, sustituirlo solo si no cambió.
+            {
+                const string lockName = ".omnisync-acceso";
+                var first = await Put(lockName, "{\"Version\":1}");
+                Console.WriteLine($"     candado creado: {first.Content?.Size} B, hash={(first.Content is null ? "no" : "sí")}");
+                await Try("crear otro encima (debe fallar)", async () =>
+                {
+                    try
+                    {
+                        await Put(lockName, "otro");
+                        Console.WriteLine("       ¡NO falló!");
+                    }
+                    catch (CloudException)
+                    {
+                        Console.WriteLine("       falló, como debe");
+                    }
+                });
+                var found = await drive.FindChildAsync(testRoot.Id, lockName, default);
+                Console.WriteLine($"     buscarlo: {(found is null ? "no está" : $"{found.Kind}, {found.Content?.Size} B, hash={(found.Content is null ? "no" : "sí")}")}");
+                using var memory = new MemoryStream();
+                await drive.DownloadAsync(found!.Id, memory, default);
+                Console.WriteLine($"     descargado: {Encoding.UTF8.GetString(memory.ToArray())}");
+                await Try("sustituir con su versión", async () =>
+                    await drive.UploadAsync(testRoot.Id, lockName, new MemoryStream("{\"Version\":1,\"n\":2}"u8.ToArray()), found.ETag, null, default));
+                await Try("sustituir con una versión vieja (debe fallar)", async () =>
+                {
+                    try
+                    {
+                        await drive.UploadAsync(testRoot.Id, lockName, new MemoryStream("zzz"u8.ToArray()), found.ETag, null, default);
+                        Console.WriteLine("       ¡NO falló!");
+                    }
+                    catch (CloudException)
+                    {
+                        Console.WriteLine("       falló, como debe");
+                    }
+                });
+                await drive.RecycleAsync(found.Id, null, default);
+            }
+
             foreach (var (name, text) in new[] { ("vacio-nuevo.docx", ""), ("con-contenido.docx", "x") })
             {
                 var item = await Put(name, text);
@@ -148,7 +187,7 @@ internal static class LiveSync
                     $"https://graph.microsoft.com/v1.0/drives/{json.RootElement.GetProperty("id").GetString()}/items/{doomed.Id}/permanentDelete");
                 purge.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await getToken(default));
                 using var answer = await http.SendAsync(purge);
-                Console.WriteLine($"     borrar para siempre fuera de la papelera: {(int)answer.StatusCode}");
+                Console.WriteLine($"     borrar para siempre fuera de la papelera: {(int)answer.StatusCode} {await answer.Content.ReadAsStringAsync()}");
             }
 
             await Try("restaurar después", () => drive.RestoreAsync(doomed.Id, default));

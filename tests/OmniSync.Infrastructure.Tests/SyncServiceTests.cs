@@ -453,6 +453,27 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
     }
 
     [Fact]
+    public async Task Emptying_the_trash_stops_at_the_first_item_when_the_cloud_cannot_delete_for_good()
+    {
+        var root = await SyncedAsync(("a.txt", "uno"), ("b.txt", "dos"), ("c.txt", "tres"));
+        File.Delete(Path.Combine(root, "a.txt"));
+        File.Delete(Path.Combine(root, "b.txt"));
+        File.Delete(Path.Combine(root, "c.txt"));
+        await _service.SyncAllAsync(default);
+        var listed = _service.Deletions.Select(d => d.RemoteId!).ToList();
+        _cloud.DestroyUnsupported = true;
+
+        var result = await _service.EmptyTrashAsync(default);
+
+        Assert.Equal(0, result.Removed);
+        Assert.True(result.Unsupported);
+        Assert.Equal(1, _cloud.Destroys); // No se prueba con los demás.
+        Assert.All(listed, id => Assert.True(_cloud.InBin(id))); // Todo sigue en la papelera de la nube.
+        Assert.Equal(3, _service.Deletions.Count);
+        Assert.Empty(_deletedForGood);
+    }
+
+    [Fact]
     public async Task Emptying_the_trash_removes_a_deleted_folder_with_what_it_had_and_downloads_nothing()
     {
         var root = await SyncedAsync(("sub/a.txt", "uno"), ("sub/b.txt", "dos"), ("queda.txt", "tres"));

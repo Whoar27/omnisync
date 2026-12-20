@@ -14,7 +14,7 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
     private readonly HashSet<string> _owned = new(StringComparer.Ordinal) { testsFolderId };
     private readonly HashSet<string> _issued = new(StringComparer.Ordinal); // Direcciones que dio Graph.
 
-    [GeneratedRegex("^(?<id>[^/:]+)((?<action>/(content|children|delta|restore|permanentDelete))|(?<named>:/[^/:]+:/(content|createUploadSession)))?$")]
+    [GeneratedRegex("^(?<id>[^/:]+)((?<action>/(content|children|delta|restore|permanentDelete))|(?<named>:/[^/:]+:/(content|createUploadSession))|(?<child>:/[^/:]+))?$")]
     private static partial Regex ItemPath();
 
     [GeneratedRegex("^/v1\\.0/drives/[^/:]+/items/(?<rest>[^/:]+/permanentDelete)$")]
@@ -66,7 +66,18 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
         var (action, named) = (match.Groups["action"].Value, match.Groups["named"].Value);
         if (method == HttpMethod.Get)
         {
+            if (match.Groups["child"].Success)
+            {
+                return true; // Un hijo por nombre, solo para leerlo.
+            }
+
+            // Solo lectura: el elemento, o un hijo suyo por nombre.
             return named.Length == 0;
+        }
+
+        if (match.Groups["child"].Success)
+        {
+            return false; // Por nombre solo se lee.
         }
 
         if (method == HttpMethod.Post)
@@ -80,7 +91,7 @@ internal sealed partial class TreeSandbox(HttpMessageHandler inner, string tests
         }
 
         // La carpeta de pruebas no se mueve ni se borra.
-        if (action.Length > 0 || named.Length > 0 || id == testsFolderId)
+        if (action.Length > 0 || named.Length > 0 || match.Groups["child"].Success || id == testsFolderId)
         {
             return false;
         }

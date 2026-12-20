@@ -8,6 +8,7 @@ Ninguna.
 
 ## Pendientes
 
+- [ ] Decidir qué hacer con «Vaciar papelera» en cuentas personales sin borrado definitivo (hoy avisa y no borra).
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
 - [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede
@@ -41,7 +42,7 @@ Ninguna.
 - [x] Panel junto al reloj con encabezado, símbolo de estado y menú del engranaje.
 - [x] Se cancelan las subidas abandonadas (renombrar a medias daba error 409).
 - [x] Las acciones del panel van en el menú del engranaje, que se abre hacia dentro.
-- [ ] Comprobar contra OneDrive la restauración con otro nombre (la prueba quedó parada: cuenta llena).
+- [x] Comprobar contra OneDrive la restauración sobre un nombre ocupado: conserva los dos (OneDrive renombra al actual y la app le devuelve su nombre).
 - [ ] Poder editar o borrar un archivo mientras se sube (hoy queda bloqueado).
 - [x] Barras de desplazamiento finas; tabla de Archivos con encabezado fijo y borrar a la Papelera.
 - [x] Restaurar desde la Papelera de la app (comprobado contra OneDrive en `OmniSync/pruebas`).
@@ -52,3 +53,7 @@ Ninguna.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.
+- [x] Contraseña por persona (candado en `.omnisync-acceso`), creación obligatoria y cambio desde Configuración; archivo comprobado contra OneDrive en `OmniSync/pruebas`.
+- [x] Cerrar sesión borra la configuración de la cuenta; el correo ya no se muestra.
+- [x] Marco común de pantallas (`PageFrame`), actividad de la última hora con historial, opción de abrir en la bandeja.
+- [x] «Vaciar papelera» se detiene si la cuenta no ofrece el borrado definitivo (decisión 33).

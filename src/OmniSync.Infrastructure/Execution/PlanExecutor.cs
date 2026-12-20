@@ -25,7 +25,7 @@ public sealed class PlanExecutor(
     private const string OldSuffix = ".omnisync-old";
 
     // Por debajo de esto termina antes de que dé tiempo a leer un porcentaje.
-    private const long PercentFrom = 8 * 1024 * 1024;
+    public const long PercentFrom = 8 * 1024 * 1024;
 
     private sealed class ChangedException(string message) : Exception(message);
 

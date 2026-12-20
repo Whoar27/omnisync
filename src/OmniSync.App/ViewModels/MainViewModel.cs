@@ -232,11 +232,26 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public ObservableCollection<ActivityRow> Activity { get; } = [];
 
-    public Visibility NoActivityVisibility => Activity.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NoActivityVisibility =>
+        Activity.Count == 0 && Transfer is null ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>El archivo en curso, o la cuenta si no se está sincronizando.</summary>
+    public TransferRow? Transfer { get; private set; }
+
+    public Visibility TransferVisibility => Transfer is null ? Visibility.Collapsed : Visibility.Visible;
+
+    public void ShowTransfer(Transfer? transfer)
+    {
+        Transfer = transfer is null ? null : new TransferRow(transfer);
+        Raise(nameof(Transfer));
+        Raise(nameof(TransferVisibility));
+        Raise(nameof(NoActivityVisibility));
+        Raise(nameof(Current));
+    }
+
+    // Con una fila de transferencia a la vista, repetirlo arriba sobra.
     public string Current =>
-        Folders.Select(f => f.Current).FirstOrDefault(c => c.Length > 0)
+        Folders.Select(f => f.Current).FirstOrDefault(c => c.Length > 0 && Transfer is null)
         ?? (Person.Length == 0 ? "Sin configurar" : $"{Person} · {AccountName}");
 
     public async Task StartAsync()
@@ -432,6 +447,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     {
         if (service is not null)
         {
+            ShowTransfer(service.CurrentTransfer);
             Show(service.Status);
             ShowActivity(service.Activity);
         }

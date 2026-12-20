@@ -1,4 +1,5 @@
 using OmniSync.Infrastructure.Data;
+using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Engine;
 using OmniSync.Infrastructure.Execution;
 
@@ -124,6 +125,19 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
         File.AppendAllText(file.FullName, "más");
         file.Refresh();
         Assert.False(State());
+    }
+
+    [Fact]
+    public async Task The_file_in_transit_is_published_only_while_it_travels()
+    {
+        await AddAsync("Documentos", 1);
+        var seen = new List<Transfer?>();
+        _service.Changed += (_, _) => seen.Add(_service.CurrentTransfer);
+
+        await _service.SyncAllAsync(default);
+
+        Assert.Contains(seen, t => t is { Type: OperationType.Upload, Percent: null });
+        Assert.Null(_service.CurrentTransfer);
     }
 
     [Fact]

@@ -260,6 +260,21 @@
         </Setter>
     </Style>
 
+    <DataTemplate x:Key="TransferTemplate">
+        <DockPanel Margin="7,6,15,8">
+            <Image DockPanel.Dock="Left" Source="{Binding Image}" Width="32" Height="32"
+                   Margin="0,2,12,0" VerticalAlignment="Top" />
+            <StackPanel>
+                <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Name}"
+                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock Style="{StaticResource Muted}" Text="{Binding What}" />
+                <ProgressBar Style="{StaticResource Storage}" Value="{Binding Percent, Mode=OneWay}"
+                             Visibility="{Binding BarVisibility}" Margin="0,4,0,3" />
+                <TextBlock Style="{StaticResource Muted}" FontSize="11" Text="{Binding Where}" />
+            </StackPanel>
+        </DockPanel>
+    </DataTemplate>
+
     <DataTemplate x:Key="ActivityTemplate">
         <Button Style="{StaticResource RowButton}" Command="{Binding Open}" HorizontalContentAlignment="Stretch">
         <DockPanel>

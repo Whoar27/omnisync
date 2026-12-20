@@ -24,6 +24,9 @@ public sealed record FolderStatus(
     string? Detail = null,
     string? LastChange = null);
 
+/// <summary>El archivo que viaja ahora. Percent es null si es demasiado pequeño para medirlo.</summary>
+public sealed record Transfer(string Folder, OperationType Type, string Path, int? Percent);
+
 /// <summary>Cómo estaba un archivo cuando quedó igual en los dos lados.</summary>
 public sealed record SyncedFile(long Size, long ModifiedTicks);
 
@@ -82,6 +85,27 @@ public sealed class SyncService(
             {
                 return [.. _activity];
             }
+        }
+    }
+
+    private Transfer? _transfer;
+
+    public Transfer? CurrentTransfer
+    {
+        get
+        {
+            lock (_statusLock)
+            {
+                return _transfer;
+            }
+        }
+    }
+
+    private void SetTransfer(Transfer? transfer)
+    {
+        lock (_statusLock)
+        {
+            _transfer = transfer;
         }
     }
 
@@ -281,6 +305,14 @@ public sealed class SyncService(
             var path = operation.NewPath is { } renamed && operation.Type is OperationType.MoveLocal or OperationType.MoveRemote
                 ? renamed
                 : operation.Path;
+            if (operation.Type is OperationType.Upload or OperationType.Download or OperationType.KeepBoth)
+            {
+                var size = operation.Type == OperationType.Upload ? operation.Local?.Content?.Size : operation.Remote?.Content?.Size;
+                SetTransfer(completed
+                    ? null
+                    : new Transfer(folder.Name, operation.Type, path, size >= PlanExecutor.PercentFrom ? 0 : null));
+            }
+
             if (!completed)
             {
                 Report(syncing with { Detail = $"{verb} {path}" });
@@ -306,6 +338,7 @@ public sealed class SyncService(
         {
             if (Verb(operation.Type) is { } verb)
             {
+                SetTransfer(new Transfer(folder.Name, operation.Type, operation.Path, value));
                 Report(syncing with { Detail = $"{verb} {operation.Path} · {value} %" });
             }
         }
@@ -319,6 +352,7 @@ public sealed class SyncService(
 
             // El escaneo y la base son síncronos: fuera del hilo de la interfaz.
             var result = await Task.Run(() => runner.RunAsync(approved, cancellationToken), cancellationToken);
+            SetTransfer(null);
             RememberSynced(folder.Id);
 
             // Sin nada pendiente, cualquier temporal que quede es de algo que ya no se va a descargar.
@@ -335,6 +369,7 @@ public sealed class SyncService(
         }
         catch (OperationCanceledException)
         {
+            SetTransfer(null);
             Report(previous);
             throw;
         }
@@ -342,6 +377,7 @@ public sealed class SyncService(
         catch (Exception error)
 #pragma warning restore CA1031
         {
+            SetTransfer(null);
             Report(new FolderStatus(folder, FolderState.Problem, error.Message, previous.LastSync));
         }
     }

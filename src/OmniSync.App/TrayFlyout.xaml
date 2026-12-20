@@ -26,6 +26,8 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource Muted}" Text="Aquí aparecerán los archivos que se sincronicen."
                                Visibility="{Binding NoActivityVisibility}" />
+                    <ContentControl Content="{Binding Transfer}" ContentTemplate="{DynamicResource TransferTemplate}"
+                                    Visibility="{Binding TransferVisibility}" Focusable="False" />
                     <ItemsControl ItemsSource="{Binding Activity}" ItemTemplate="{DynamicResource ActivityTemplate}" />
                 </StackPanel>
             </ScrollViewer>

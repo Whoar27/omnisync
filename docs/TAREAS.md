@@ -16,6 +16,7 @@ Ninguna.
 - [ ] Interfaz WPF, bandeja del sistema y asistente inicial.
 - [ ] Vigilancia de cambios en las carpetas.
 - [ ] Instalador y actualizaciones con Velopack.
+- [ ] Modo oscuro y modo automático según Windows (después de completar la interfaz en claro).
 
 ## Terminadas
 - [x] Instalar el SDK de .NET 10 y Visual Studio Community.

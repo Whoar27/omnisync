@@ -30,3 +30,6 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     la regla 1 no admite excepciones. Sin papelera disponible, se queda como copia `-anterior`.
 11. **Cursor caducado: se olvida el estado base.** Al no saber qué se borró, se copia lo que falte en
     cada lado y lo distinto se conserva dos veces. Puede reaparecer algo borrado; nunca se pierde.
+12. **Interfaz primero en modo claro** (pedido del dueño). Se termina completa en claro, con los colores
+    como recursos con nombre de función y `DynamicResource`, para añadir después el modo oscuro y el
+    automático del sistema sin tocar las pantallas.

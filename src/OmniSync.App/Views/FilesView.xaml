@@ -20,6 +20,19 @@
                     <DataTemplate>
                         <DockPanel Margin="4">
                             <Image DockPanel.Dock="Left" Source="{Binding Image}" Width="24" Height="24" Margin="0,0,10,0" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Width="90" TextAlignment="Right"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSynced}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource Muted}" Text="{Binding Detail}"
                                        VerticalAlignment="Center" Margin="12,0,0,0" />
                             <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" VerticalAlignment="Center"

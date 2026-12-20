@@ -110,6 +110,23 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
     }
 
     [Fact]
+    public async Task It_knows_which_files_are_already_in_the_cloud()
+    {
+        await AddAsync("Documentos", 1);
+        var folder = _service.Config.Folders[0];
+        var file = new FileInfo(Directory.GetFiles(folder.LocalPath)[0]);
+        bool? State() => _service.IsSynced(folder.Id, file.Name, file.Length, file.LastWriteTimeUtc.Ticks);
+        Assert.Null(State());
+
+        await _service.SyncAllAsync(default);
+        Assert.True(State());
+
+        File.AppendAllText(file.FullName, "más");
+        file.Refresh();
+        Assert.False(State());
+    }
+
+    [Fact]
     public async Task It_tells_what_each_sync_did_and_remembers_it()
     {
         await AddAsync("Documentos", 2);

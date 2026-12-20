@@ -82,7 +82,13 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         }
     }
 
-    public FileBrowser Browser { get; } = new();
+    private FileBrowser? _browser;
+
+    public FileBrowser Browser => _browser ??= new FileBrowser((root, path, size, modified) =>
+        service?.Config.Folders.FirstOrDefault(f => string.Equals(f.LocalPath, root, StringComparison.OrdinalIgnoreCase))
+            is { } folder
+            ? service.IsSynced(folder.Id, path, size, modified)
+            : null);
 
     public string StorageText
     {

@@ -24,6 +24,9 @@ public sealed record FolderStatus(
     string? Detail = null,
     string? LastChange = null);
 
+/// <summary>Cómo estaba un archivo cuando quedó igual en los dos lados.</summary>
+public sealed record SyncedFile(long Size, long ModifiedTicks);
+
 /// <summary>Carpetas protegidas en este equipo.</summary>
 public sealed record FolderLimits(IReadOnlyList<string> System, IReadOnlyList<string> Containers);
 
@@ -47,6 +50,9 @@ public sealed class SyncService(
     private readonly Dictionary<string, IReadOnlyList<string>> _heldIds = [];
     private readonly Dictionary<string, HashSet<string>> _approved = [];
     private readonly Lock _statusLock = new();
+
+    // Por carpeta: rutas sincronizadas. Las carpetas van sin datos.
+    private readonly Dictionary<string, Dictionary<string, SyncedFile?>> _synced = [];
     private readonly List<ActivityEntry> _activity = [.. store.GetActivity(ActivityShown)];
 
     public event EventHandler? Changed;
@@ -75,6 +81,26 @@ public sealed class SyncService(
             {
                 return [.. _activity];
             }
+        }
+    }
+
+    /// <summary>
+    /// Si ese archivo o carpeta está igual en la nube, según la última sincronización. Null si todavía
+    /// no se ha sincronizado desde que se abrió el programa.
+    /// </summary>
+    public bool? IsSynced(string folderId, string path, long size, long modifiedTicks)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        lock (_statusLock)
+        {
+            if (!_synced.TryGetValue(folderId, out var items))
+            {
+                return null;
+            }
+
+            return items.TryGetValue(path.Replace('\\', '/'), out var file)
+                && (file is null || (file.Size == size && file.ModifiedTicks == modifiedTicks));
         }
     }
 
@@ -209,6 +235,28 @@ public sealed class SyncService(
         _gate.Dispose();
     }
 
+    private void RememberSynced(string folderId)
+    {
+        var cache = store.GetHashCache(folderId);
+        var items = new Dictionary<string, SyncedFile?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in store.GetBase(folderId))
+        {
+            if (item.Kind == ItemKind.Folder)
+            {
+                items[item.Path] = null;
+            }
+            else if (cache.TryGetValue(item.Path, out var seen) && seen.Hash == item.Content?.Hash)
+            {
+                items[item.Path] = new SyncedFile(seen.Size, seen.ModifiedTicks);
+            }
+        }
+
+        lock (_statusLock)
+        {
+            _synced[folderId] = items;
+        }
+    }
+
     private async Task SyncAsync(SyncFolder folder, CancellationToken cancellationToken)
     {
         var previous = Status.First(s => s.Folder.Id == folder.Id);
@@ -264,6 +312,7 @@ public sealed class SyncService(
 
             // El escaneo y la base son síncronos: fuera del hilo de la interfaz.
             var result = await Task.Run(() => runner.RunAsync(approved, cancellationToken), cancellationToken);
+            RememberSynced(folder.Id);
             var summary = Summarize(done);
             var lastChange = done.Count > 0
                 ? $"{summary} a las {DateTime.Now.ToString("t", CultureInfo.CurrentCulture)}"

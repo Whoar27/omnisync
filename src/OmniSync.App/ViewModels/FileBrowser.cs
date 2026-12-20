@@ -7,8 +7,12 @@ using OmniSync.Core.Sync;
 
 namespace OmniSync.App.ViewModels;
 
-public sealed class FileEntry(string name, string path, bool isFolder, string detail)
+public sealed class FileEntry(string name, string path, bool isFolder, string detail, bool? synced = null)
 {
+    public string State => synced switch { true => "Sincronizado", false => "Pendiente", null => "" };
+
+    public bool IsSynced => synced == true;
+
     public string Name { get; } = name;
 
     public string Path { get; } = path;
@@ -21,7 +25,8 @@ public sealed class FileEntry(string name, string path, bool isFolder, string de
 }
 
 /// <summary>Recorre las carpetas sincronizadas. Solo mira: no cambia ni borra nada.</summary>
-public sealed class FileBrowser : INotifyPropertyChanged
+/// <param name="synced">Dice si algo de una carpeta raíz está sincronizado; null si aún no se sabe.</param>
+public sealed class FileBrowser(Func<string, string, long, long, bool?>? synced = null) : INotifyPropertyChanged
 {
     private readonly List<(string Name, string Path)> _roots = [];
 
@@ -123,6 +128,7 @@ public sealed class FileBrowser : INotifyPropertyChanged
             return _roots.Select(r => new FileEntry(r.Name, r.Path, true, r.Path));
         }
 
+        var root = _roots.FirstOrDefault(r => IsInside(_current, r.Path)).Path;
         return new DirectoryInfo(_current).EnumerateFileSystemInfos()
             .Where(i => !SyncPlanner.IsIgnoredName(i.Name))
             .OrderByDescending(i => i is DirectoryInfo)
@@ -133,7 +139,14 @@ public sealed class FileBrowser : INotifyPropertyChanged
                 i is DirectoryInfo,
                 i is FileInfo file
                     ? $"{Sizes.Text(file.Length)} · {file.LastWriteTime.ToString("g", CultureInfo.CurrentCulture)}"
-                    : ""))
+                    : "",
+                root is null
+                    ? null
+                    : synced?.Invoke(
+                        root,
+                        System.IO.Path.GetRelativePath(root, i.FullName),
+                        i is FileInfo sized ? sized.Length : 0,
+                        i.LastWriteTimeUtc.Ticks)))
             .ToList();
     }
 }

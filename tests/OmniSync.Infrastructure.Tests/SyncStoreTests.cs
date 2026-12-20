@@ -58,6 +58,29 @@ public sealed class SyncStoreTests : IDisposable
     }
 
     [Fact]
+    public void Deletions_of_the_cycle_survive_a_restart()
+    {
+        using (var store = Open())
+        {
+            foreach (var path in new[] { "a", "b", "c" })
+            {
+                store.Complete(store.Begin(Pair, new SyncOperation(OperationType.RecordBase, path)), Pair, null, Item(path));
+            }
+
+            foreach (var path in new[] { "a", "b" })
+            {
+                store.Complete(store.Begin(Pair, new SyncOperation(OperationType.RecycleLocal, path)), Pair, path, null);
+            }
+        }
+
+        using var reopened = Open();
+
+        Assert.Equal((2, 3), reopened.GetCycle(Pair));
+        reopened.EndCycle(Pair);
+        Assert.Equal((0, 0), reopened.GetCycle(Pair));
+    }
+
+    [Fact]
     public void Remote_paths_are_rebuilt_from_identifiers()
     {
         using var store = Open();

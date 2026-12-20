@@ -89,6 +89,7 @@ public sealed class SyncStore : IDisposable
                     CREATE TABLE operation (
                         id INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, type INTEGER NOT NULL,
                         path TEXT NOT NULL, new_path TEXT);
+                    CREATE TABLE cycle (pair TEXT PRIMARY KEY, deleted INTEGER NOT NULL, base_count INTEGER NOT NULL);
                     PRAGMA user_version = 1;
                     """);
                 transaction.Commit();
@@ -137,6 +138,7 @@ public sealed class SyncStore : IDisposable
         string? remoteRemovedId = null) => InTransaction(() =>
     {
         SaveRemote(pair, remoteSaved, remoteRemovedId);
+        CountDeletion(operationId, pair);
 
         if (removedPath is not null)
         {
@@ -176,6 +178,26 @@ public sealed class SyncStore : IDisposable
 
     /// <summary>Descarta la anotación sin cambiar la base: la siguiente ronda vuelve a decidir.</summary>
     public void Abandon(long operationId) => Execute("DELETE FROM operation WHERE id = $i", ("$i", operationId));
+
+    /// <summary>Borrados hechos en el ciclo en curso y tamaño de la base antes del primero.</summary>
+    public (int Deleted, int BaseCount) GetCycle(string pair) => Query(
+        "SELECT deleted, base_count FROM cycle WHERE pair = $p",
+        r => (r.GetInt32(0), r.GetInt32(1)),
+        ("$p", pair)).SingleOrDefault();
+
+    /// <summary>Se llama cuando ya no queda nada por hacer.</summary>
+    public void EndCycle(string pair) => Execute("DELETE FROM cycle WHERE pair = $p", ("$p", pair));
+
+    // Antes de quitar la entrada de la base, para que el tamaño inicial la incluya.
+    private void CountDeletion(long operationId, string pair) => Execute(
+        """
+        INSERT INTO cycle (pair, deleted, base_count)
+        SELECT $p, 1, (SELECT COUNT(*) FROM base_item WHERE pair = $p)
+        FROM operation WHERE id = $i AND type IN ($l, $r)
+        ON CONFLICT (pair) DO UPDATE SET deleted = deleted + 1
+        """,
+        ("$p", pair), ("$i", operationId),
+        ("$l", (int)OperationType.RecycleLocal), ("$r", (int)OperationType.RecycleRemote));
 
     /// <summary>Operaciones que quedaron a medias, para revisarlas al arrancar.</summary>
     public IReadOnlyList<PendingOperation> Pending(string pair) => Query(

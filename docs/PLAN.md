@@ -15,8 +15,9 @@
   de prueba.
 
 ## Estado
-Fase 2: el planificador (`OmniSync.Core/Sync`) está escrito y probado en memoria. Falta:
-- El umbral de borrado masivo se evalúa en cada ronda; el ejecutor debe acumularlo por ciclo.
+Fase 2 hecha: el planificador (`OmniSync.Core/Sync`) está escrito y probado. El umbral de borrado
+masivo cuenta todo el ciclo, no solo una ronda.
+
 - Fase 3 hecha: escaneo, hash, base de datos y diario, probados en carpetas temporales. Los cortes se
   simularon cerrando la base a mitad de una operación; falta probar matando el proceso de verdad.
 - Fase 4, en curso: el ejecutor y la recuperación al arrancar funcionan sobre carpetas reales con una

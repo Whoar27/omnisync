@@ -102,6 +102,20 @@ public class ThreeWayTableTests
 
 public class SafetyTests
 {
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(50, true)]
+    public void Deletions_of_earlier_rounds_count_towards_the_limit(int already, bool held)
+    {
+        var plan = SyncPlanner.Plan(Snapshot([B("a")], [], [R("a")]) with
+        {
+            DeletedThisCycle = already,
+            BaseCountAtCycleStart = already + 1,
+        });
+
+        Assert.Equal(held ? 1 : 0, plan.HeldDeletions.Count);
+    }
+
     [Fact]
     public void Excluded_paths_are_not_seen_as_deleted()
     {

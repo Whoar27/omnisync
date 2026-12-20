@@ -9,7 +9,6 @@ Ninguna.
 ## Pendientes
 - [ ] Probar la recuperación matando el proceso de verdad.
 - [ ] Probar la Papelera de Windows con archivos que no caben o con la papelera desactivada.
-- [ ] Umbral de borrado masivo acumulado por ciclo, no por ronda.
 - [ ] Cliente de Microsoft Graph: cambios, paginación, cursor caducado y límite de peticiones.
 - [ ] Subida por fragmentos reanudable (archivos grandes).
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
@@ -25,3 +24,4 @@ Ninguna.
 - [x] Prueba con una cuenta real dentro de `OmniSync/pruebas`.
 - [x] Escaneo de carpetas, base de datos y diario de operaciones.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
+- [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

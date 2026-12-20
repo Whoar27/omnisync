@@ -77,8 +77,11 @@ internal sealed class Rig : IDisposable, IRecycleBin
 
         var scan = FolderScanner.Scan(Root);
         var (complete, remote) = Store.GetRemoteItems(Pair, FakeCloud.RootId);
+        var (deleted, baseCount) = Store.GetCycle(Pair);
         return SyncPlanner.Plan(new SyncSnapshot
         {
+            DeletedThisCycle = deleted,
+            BaseCountAtCycleStart = baseCount,
             Base = Store.GetBase(Pair),
             Local = scan.Items,
             Remote = remote,
@@ -97,6 +100,7 @@ internal sealed class Rig : IDisposable, IRecycleBin
             Assert.Equal(PlanStatus.Ready, plan.Status);
             if (plan.Operations.Count == 0)
             {
+                Store.EndCycle(Pair);
                 return;
             }
 

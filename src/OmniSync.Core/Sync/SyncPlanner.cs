@@ -54,7 +54,11 @@ public static class SyncPlanner
         var blocked = DeferOccupiedTargets(operations, snapshot);
         DeferWithoutParent(operations, snapshot);
         DeferAfterFolderMove(operations);
-        var held = HoldMassDeletions(operations, snapshot.ApprovedDeletions, baseItems.Count);
+        var held = HoldMassDeletions(
+            operations,
+            snapshot.ApprovedDeletions,
+            snapshot.DeletedThisCycle,
+            Math.Max(baseItems.Count, snapshot.BaseCountAtCycleStart));
 
         if (operations.Count == 0 && held.Count == 0)
         {
@@ -465,6 +469,7 @@ public static class SyncPlanner
     private static List<SyncOperation> HoldMassDeletions(
         List<SyncOperation> operations,
         IReadOnlySet<string> approved,
+        int alreadyDeleted,
         int baseCount)
     {
         var deletions = operations
@@ -472,8 +477,9 @@ public static class SyncPlanner
             .ToList();
         var pending = deletions.Where(o => !approved.Contains(o.Base!.RemoteId)).ToList();
 
-        var massive = pending.Count > MassDeletionAbsolute
-            || (pending.Count >= MassDeletionMinimum && pending.Count * 4 > baseCount);
+        var total = pending.Count + alreadyDeleted;
+        var massive = pending.Count > 0
+            && (total > MassDeletionAbsolute || (total >= MassDeletionMinimum && total * 4 > baseCount));
         if (!massive)
         {
             return [];

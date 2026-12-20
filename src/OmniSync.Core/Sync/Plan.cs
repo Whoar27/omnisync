@@ -18,6 +18,12 @@ public sealed record SyncSnapshot
     public bool BaseTrusted { get; init; } = true;
 
     /// <summary>Borrados masivos que la persona ya confirmó, por identificador remoto.</summary>
+    /// <summary>Borrados ya hechos en este ciclo, para que repartirlos en rondas no evite el umbral.</summary>
+    public int DeletedThisCycle { get; init; }
+
+    /// <summary>Tamaño de la base antes del primer borrado del ciclo; 0 si aún no hubo ninguno.</summary>
+    public int BaseCountAtCycleStart { get; init; }
+
     public IReadOnlySet<string> ApprovedDeletions { get; init; } = new HashSet<string>();
 
     /// <summary>

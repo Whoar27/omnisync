@@ -53,9 +53,19 @@ internal static class Screenshots
         flyout.Show();
         flyout.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         Write(flyout, Path.Combine(folder, "5-Bandeja.png"));
+        // Windows no deja que un menú salga de la pantalla: para medirlo el panel tiene que estar dentro.
+        (flyout.Left, flyout.Top) = (300, 200);
+        flyout.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         var menu = flyout.OpenMenu();
         flyout.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         WriteElement(menu, Path.Combine(folder, "5-Menu.png"));
+        var overflow = menu.PointToScreen(new Point(menu.ActualWidth, 0)).X
+            - flyout.PointToScreen(new Point(flyout.ActualWidth, 0)).X;
+        if (overflow > 0)
+        {
+            throw new InvalidOperationException($"El menú se sale {overflow} px por la derecha del panel.");
+        }
+
         menu.IsOpen = false;
 
         var window = new MainWindow(model) { ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };

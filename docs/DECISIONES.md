@@ -51,3 +51,4 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     reloj y los cuadros de confirmación usan el aspecto de Windows.
 20. **El temporal de una descarga se nombra por el contenido esperado** y se conserva al
     interrumpirse. Se borra si cambia la versión, si está mal o, sin nada pendiente, al abrir la app.
+21. **El panel junto al reloj no tiene pie** (pedido del dueño): sus acciones van en el engranaje.

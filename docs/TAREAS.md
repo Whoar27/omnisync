@@ -39,6 +39,9 @@ Ninguna.
 - [x] El archivo que se transfiere sale en la lista, con su barra de avance.
 - [x] Contador «N de Y» en la transferencia en curso; al reanudar muestra enseguida por dónde va.
 - [x] Panel junto al reloj con encabezado, símbolo de estado y menú del engranaje.
+- [x] Se cancelan las subidas abandonadas (renombrar a medias daba error 409).
+- [x] Las acciones del panel van en el menú del engranaje, que se abre hacia dentro.
+- [ ] Poder editar o borrar un archivo mientras se sube (hoy queda bloqueado).
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

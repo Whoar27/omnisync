@@ -12,10 +12,12 @@
                     <Button x:Name="Gear" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE713;"
                             Click="OnGear" ToolTip="Más opciones" AutomationProperties.Name="Más opciones">
                         <Button.ContextMenu>
-                            <ContextMenu x:Name="Menu" Placement="Bottom">
-                                <MenuItem Header="Configuración" Tag="&#xE713;" Click="OnSettings" />
-                                <MenuItem Header="Ver en OneDrive en la web" Tag="&#xE753;" Click="OnWeb" />
+                            <ContextMenu x:Name="Menu">
+                                <MenuItem Header="Abrir OmniSync" Tag="&#xE80F;" Click="OnOpen" />
+                                <MenuItem Header="Sincronizar ahora" Tag="&#xE895;" Click="OnSync" />
                                 <MenuItem x:Name="PauseItem" Click="OnPause" />
+                                <MenuItem Header="Ver en OneDrive en la web" Tag="&#xE753;" Click="OnWeb" />
+                                <MenuItem Header="Configuración" Tag="&#xE713;" Click="OnSettings" />
                                 <MenuItem Header="Salir de OmniSync" Tag="&#xE7E8;" Click="OnQuit" />
                             </ContextMenu>
                         </Button.ContextMenu>
@@ -52,14 +54,6 @@
                     <TextBlock Style="{StaticResource Body}" Text="{Binding Summary}" />
                 </DockPanel>
             </StackPanel>
-
-            <Border DockPanel.Dock="Bottom" Padding="16,10" BorderThickness="0,1,0,0"
-                    Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}">
-                <DockPanel LastChildFill="False">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Abrir OmniSync" Click="OnOpen" />
-                    <Button DockPanel.Dock="Right" Content="Sincronizar" Click="OnSync" Margin="0,0,8,0" />
-                </DockPanel>
-            </Border>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="16,0,8,8">
                 <StackPanel>

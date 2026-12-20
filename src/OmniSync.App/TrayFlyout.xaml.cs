@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using OmniSync.App.ViewModels;
 
@@ -19,6 +20,11 @@ public partial class TrayFlyout : Window
     {
         InitializeComponent();
         DataContext = _model = model;
+
+        // El menú se alinea con el borde derecho del engranaje y se abre hacia dentro del panel.
+        Menu.Placement = PlacementMode.Custom;
+        Menu.CustomPopupPlacementCallback = (popup, target, _) =>
+            [new CustomPopupPlacement(new Point(target.Width - popup.Width, target.Height), PopupPrimaryAxis.Horizontal)];
         _openMain = openMain;
         _quit = quit;
         Deactivated += (_, _) => HideFlyout();

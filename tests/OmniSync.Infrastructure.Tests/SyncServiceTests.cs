@@ -83,6 +83,24 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
     }
 
     [Fact]
+    public async Task Signing_out_forgets_the_account_person_and_folders_but_keeps_files_and_appearance()
+    {
+        await _service.UseAccountAsync("uno@ejemplo.com");
+        _service.SetTheme(AppTheme.Dark);
+        _service.SetStartInTray(true);
+        var folder = await AddAsync("Documentos", files: 2);
+
+        await _service.SignOutAsync();
+
+        Assert.Null(_service.Config.Account);
+        Assert.Null(_service.Config.Person);
+        Assert.Empty(_service.Config.Folders);
+        Assert.Equal(AppTheme.Dark, _service.Config.Theme);
+        Assert.True(_service.Config.StartInTray);
+        Assert.True(File.Exists(Path.Combine(folder.LocalPath, "f0.txt")));
+    }
+
+    [Fact]
     public async Task Removing_and_adding_a_folder_again_deletes_nothing()
     {
         var folder = await AddAsync("Documentos", 2);

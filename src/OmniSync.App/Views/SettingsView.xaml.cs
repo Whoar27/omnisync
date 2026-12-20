@@ -13,7 +13,7 @@ public partial class SettingsView : UserControl
         if (!Dialog.Confirm(
                 Window.GetWindow(this),
                 "Cerrar sesión",
-                "Dejarás de sincronizar hasta que vuelvas a iniciar sesión. No se borra ningún archivo, ni en este equipo ni en la nube.",
+                "Dejarás de sincronizar y, para volver, tendrás que iniciar sesión y elegir de nuevo tus carpetas. No se borra ningún archivo, ni en este equipo ni en la nube.",
                 "Cerrar sesión"))
         {
             return;

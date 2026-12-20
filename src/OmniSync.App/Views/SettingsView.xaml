@@ -8,8 +8,7 @@
                 <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,8" Text="Cuenta" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Body}" Text="{Binding AccountName}" />
-                        <TextBlock Style="{StaticResource Muted}" Text="{Binding PersonText}" />
+                        <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="{Binding Person}" />
                         <views:StorageBar Margin="0,12,0,0" />
                     </StackPanel>
                 </Border>
@@ -56,9 +55,9 @@
                         <Button DockPanel.Dock="Right" Content="Cerrar sesión" Click="OnSignOut" VerticalAlignment="Center"
                                 Foreground="{DynamicResource Brush.Danger}" />
                         <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource Body}" Text="{Binding AccountName}" />
+                            <TextBlock Style="{StaticResource Body}" Text="Cerrar sesión en este equipo" />
                             <TextBlock Style="{StaticResource Muted}"
-                                       Text="Tus carpetas y archivos se quedan como están, pero dejan de sincronizarse hasta que vuelvas a entrar." />
+                                       Text="Tus archivos se quedan como están. Para volver a sincronizar tendrás que iniciar sesión y elegir tus carpetas de nuevo." />
                         </StackPanel>
                     </DockPanel>
                 </Border>

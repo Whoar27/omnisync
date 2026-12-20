@@ -73,3 +73,4 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 29. **Las pantallas hablan de lo que la persona hace, no de cómo funciona por dentro**: sin "OneDrive", "papelera
     de Windows" ni explicaciones de qué se toca o no. Vaciar y restaurar muestran qué están haciendo.
 30. **Marco común de pantalla (`PageFrame`)**: título y descripción fijos, contenido en medio y pie solo si hay acciones. Toda pantalla nueva lo usa en lugar de repetir la estructura.
+31. **Cerrar sesión borra la configuración de la cuenta** (cuenta, persona y carpetas) y los tokens; solo se conservan la apariencia y el arranque. Al volver se pasa por todo el flujo inicial. Las carpetas que se vuelvan a añadir empiezan sin historia, así que no se borra nada. El correo no se muestra en la interfaz.

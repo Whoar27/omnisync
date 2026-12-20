@@ -354,7 +354,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     // Con una fila de transferencia a la vista, repetirlo arriba sobra.
     public string Current =>
         Folders.Select(f => f.Current).FirstOrDefault(c => c.Length > 0 && Transfer is null)
-        ?? (Person.Length == 0 ? "Sin configurar" : $"{Person} · {AccountName}");
+        ?? (Person.Length == 0 ? "Sin configurar" : Person);
 
     public async Task StartAsync()
     {
@@ -387,9 +387,12 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         CancelSync();
         await RunAsync("Cerrando sesión…", async () =>
         {
+            await service!.SignOutAsync();
             await account!.SignOutAsync();
             AccountName = "";
+            Person = "";
             Step = Screen.SignIn;
+            Refresh();
         });
     }
 

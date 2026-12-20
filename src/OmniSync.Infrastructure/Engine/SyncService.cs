@@ -862,18 +862,36 @@ public sealed class SyncService(
         }
 
         var previous = Config;
-        Save(previous.Account is null ? previous with { Account = account } : new AppConfig { Account = account, Theme = previous.Theme, StartInTray = previous.StartInTray });
-        if (previous.Account is not null)
+        if (previous.Account is null)
         {
-            foreach (var folder in previous.Folders)
-            {
-                store.ResetPair(folder.Id);
-                Forget(folder.Id);
-            }
+            Save(previous with { Account = account });
+            return Task.CompletedTask;
         }
 
+        Clear(account);
         return Task.CompletedTask;
     }, CancellationToken.None);
+
+    /// <summary>
+    /// Al cerrar sesión no queda nada de la cuenta: ni persona ni carpetas. Solo se conserva cómo se ve y cómo
+    /// arranca la aplicación. Los archivos, en el equipo y en la nube, no se tocan.
+    /// </summary>
+    public Task SignOutAsync() => LockedAsync(() =>
+    {
+        Clear(null);
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+
+    private void Clear(string? account)
+    {
+        var previous = Config;
+        Save(new AppConfig { Account = account, Theme = previous.Theme, StartInTray = previous.StartInTray });
+        foreach (var folder in previous.Folders)
+        {
+            store.ResetPair(folder.Id);
+            Forget(folder.Id);
+        }
+    }
 
     public string? CheckFolder(string path) =>
         FolderRules.Check(path, Config.Folders.Select(f => f.LocalPath), limits.System, limits.Containers);

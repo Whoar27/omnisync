@@ -2,12 +2,10 @@
     <UserControl.Resources>
         <app:IndexConverter x:Key="Index" />
     </UserControl.Resources>
-    <DockPanel>
+    <views:PageFrame Title="Configuración" Description="Tu cuenta, este equipo y cómo se ve OmniSync.">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="28,24,28,10">
-                <TextBlock Style="{StaticResource Title}" Text="Configuración" />
-
-                <TextBlock Style="{StaticResource SectionTitle}" Text="Cuenta" />
+            <StackPanel Margin="28,0,28,10">
+                <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,8" Text="Cuenta" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Style="{StaticResource Body}" Text="{Binding AccountName}" />
@@ -74,5 +72,5 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
-    </DockPanel>
+    </views:PageFrame>
 </UserControl>

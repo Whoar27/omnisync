@@ -72,3 +72,4 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     elemento de la papelera y lo borra ya fuera, tras comprobar que no está en uso.
 29. **Las pantallas hablan de lo que la persona hace, no de cómo funciona por dentro**: sin "OneDrive", "papelera
     de Windows" ni explicaciones de qué se toca o no. Vaciar y restaurar muestran qué están haciendo.
+30. **Marco común de pantalla (`PageFrame`)**: título y descripción fijos, contenido en medio y pie solo si hay acciones. Toda pantalla nueva lo usa en lugar de repetir la estructura.

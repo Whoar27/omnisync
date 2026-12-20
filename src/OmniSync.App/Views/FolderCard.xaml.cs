@@ -12,6 +12,8 @@ public partial class FolderCard : UserControl
 
     private string Id => ((FolderRow)DataContext).Id;
 
+    private void OnOpen(object sender, RoutedEventArgs e) => Shell.Open(((FolderRow)DataContext).Path);
+
     private async void OnKeep(object sender, RoutedEventArgs e) => await Model.ResolveDeletionsAsync(Id, delete: false);
 
     private async void OnDelete(object sender, RoutedEventArgs e) => await Model.ResolveDeletionsAsync(Id, delete: true);

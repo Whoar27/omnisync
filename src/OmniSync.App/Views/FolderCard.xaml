@@ -6,6 +6,8 @@
         <StackPanel>
             <DockPanel>
                 <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="Quitar" Click="OnRemove" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="Abrir" Margin="0,0,8,0" Click="OnOpen"
+                        ToolTip="Abrir en el Explorador" AutomationProperties.Name="Abrir en el Explorador" />
                 <StackPanel>
                     <TextBlock Style="{StaticResource Body}" FontSize="15" FontWeight="SemiBold" Text="{Binding Name}" />
                     <TextBlock Style="{StaticResource Muted}" Text="{Binding Path}" />

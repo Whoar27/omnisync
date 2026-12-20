@@ -8,8 +8,7 @@ public partial class Dialog : Window
     internal Dialog(Window? owner, string title, string message, string accept, bool cancellable)
     {
         InitializeComponent();
-        Title = "OmniSync";
-        Heading.Text = title;
+        Title = title; // La barra de la ventana ya dice qué se pregunta: no se repite dentro.
         Message.Text = message;
         AcceptButton.Content = accept;
 

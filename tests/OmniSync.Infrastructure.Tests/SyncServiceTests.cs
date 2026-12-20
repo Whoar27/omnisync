@@ -110,6 +110,21 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin
     }
 
     [Fact]
+    public async Task It_tells_what_each_sync_did_and_remembers_it()
+    {
+        await AddAsync("Documentos", 2);
+
+        await _service.SyncAllAsync(default);
+        Assert.Equal("2 subidos", _service.Status[0].Detail);
+
+        await _service.SyncAllAsync(default);
+        Assert.Equal("Sin cambios", _service.Status[0].Detail);
+
+        using var again = Create();
+        Assert.Equal(["f0.txt", "f1.txt"], again.Activity.Select(a => a.Path).Order());
+    }
+
+    [Fact]
     public async Task Overlapping_folders_are_rejected()
     {
         await AddAsync("Documentos", 0);

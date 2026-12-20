@@ -8,6 +8,9 @@ namespace OmniSync.Infrastructure.Data;
 /// <summary>Un elemento de la nube como lo entrega la consulta de cambios: por identificadores.</summary>
 public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKind Kind, FileContent? Content = null, string? ETag = null);
 
+/// <summary>Algo que se hizo con un archivo o carpeta, para contárselo a la persona.</summary>
+public sealed record ActivityEntry(DateTimeOffset At, string Folder, OperationType Type, string Path);
+
 public sealed record PendingOperation(long Id, OperationType Type, string Path, string? NewPath);
 
 /// <summary>
@@ -16,7 +19,8 @@ public sealed record PendingOperation(long Id, OperationType Type, string Path, 
 /// </summary>
 public sealed class SyncStore : IDisposable
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
+    private const int ActivityKept = 500;
 
     private readonly SqliteConnection _connection;
 
@@ -91,6 +95,28 @@ public sealed class SyncStore : IDisposable
                         path TEXT NOT NULL, new_path TEXT);
                     CREATE TABLE cycle (pair TEXT PRIMARY KEY, deleted INTEGER NOT NULL, base_count INTEGER NOT NULL);
                     PRAGMA user_version = 1;
+                    """);
+                transaction.Commit();
+            }
+
+            if (version < 2)
+            {
+                // Antes de migrar una base con datos se guarda una copia.
+                if (version == 1)
+                {
+                    using var copy = connection.CreateCommand();
+                    copy.CommandText = "VACUUM INTO $f";
+                    copy.Parameters.AddWithValue(
+                        "$f", file + ".v1-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture));
+                    copy.ExecuteNonQuery();
+                }
+
+                using var transaction = connection.BeginTransaction();
+                Run(connection, """
+                    CREATE TABLE activity (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, folder TEXT NOT NULL,
+                        type INTEGER NOT NULL, path TEXT NOT NULL);
+                    PRAGMA user_version = 2;
                     """);
                 transaction.Commit();
             }
@@ -204,6 +230,26 @@ public sealed class SyncStore : IDisposable
         "SELECT id, type, path, new_path FROM operation WHERE pair = $p ORDER BY id",
         r => new PendingOperation(r.GetInt64(0), (OperationType)r.GetInt32(1), r.GetString(2), Text(r, 3)),
         ("$p", pair));
+
+    // ---- Actividad ----
+
+    public void AddActivity(ActivityEntry entry) => InTransaction(() =>
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        Execute(
+            "INSERT INTO activity (at, folder, type, path) VALUES ($a, $f, $t, $p)",
+            ("$a", entry.At.ToUnixTimeMilliseconds()), ("$f", entry.Folder), ("$t", (int)entry.Type), ("$p", entry.Path));
+        Execute("DELETE FROM activity WHERE id <= (SELECT MAX(id) FROM activity) - $k", ("$k", ActivityKept));
+    });
+
+    /// <summary>De la más reciente a la más antigua.</summary>
+    public IReadOnlyList<ActivityEntry> GetActivity(int limit) => Query(
+        "SELECT at, folder, type, path FROM activity ORDER BY id DESC LIMIT $l",
+        r => new ActivityEntry(
+            DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(0)).ToLocalTime(),
+            r.GetString(1), (OperationType)r.GetInt32(2), r.GetString(3)),
+        ("$l", limit));
 
     // ---- Nube ----
 

@@ -81,6 +81,31 @@ public sealed class SyncStoreTests : IDisposable
     }
 
     [Fact]
+    public void An_older_database_is_copied_and_upgraded_without_losing_data()
+    {
+        using (var store = Open())
+        {
+            store.Complete(store.Begin(Pair, new SyncOperation(OperationType.Upload, "a")), Pair, null, Item("a"));
+        }
+
+        // La deja como la creaba la versión 1.
+        using (var old = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_temp.Full("estado.db")};Pooling=False"))
+        {
+            old.Open();
+            using var command = old.CreateCommand();
+            command.CommandText = "DROP TABLE activity; PRAGMA user_version = 1;";
+            command.ExecuteNonQuery();
+        }
+
+        using var upgraded = Open();
+
+        Assert.False(upgraded.Recovered);
+        Assert.Equal("a", Assert.Single(upgraded.GetBase(Pair)).Path);
+        Assert.Empty(upgraded.GetActivity(10));
+        Assert.Single(Directory.GetFiles(_temp.Root, "estado.db.v1-*"));
+    }
+
+    [Fact]
     public void Remote_paths_are_rebuilt_from_identifiers()
     {
         using var store = Open();

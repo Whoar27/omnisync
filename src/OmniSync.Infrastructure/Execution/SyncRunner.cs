@@ -9,11 +9,16 @@ public sealed record CycleResult(SyncPlan Plan, int Done, IReadOnlyList<SyncIssu
 
 /// <summary>Un ciclo completo de un par: consultar, comparar y ejecutar hasta que no quede nada.</summary>
 public sealed class SyncRunner(
-    SyncStore store, ICloudDrive cloud, IRecycleBin recycleBin, SyncPairContext pair, string deviceName)
+    SyncStore store,
+    ICloudDrive cloud,
+    IRecycleBin recycleBin,
+    SyncPairContext pair,
+    string deviceName,
+    Action<SyncOperation, bool>? progress = null)
 {
     private const int MaxRounds = 30;
 
-    private readonly PlanExecutor _executor = new(store, cloud, recycleBin, pair);
+    private readonly PlanExecutor _executor = new(store, cloud, recycleBin, pair, progress);
 
     public async Task<CycleResult> RunAsync(
         IReadOnlySet<string>? approvedDeletions = null, CancellationToken cancellationToken = default)

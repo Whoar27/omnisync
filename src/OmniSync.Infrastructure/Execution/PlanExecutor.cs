@@ -12,7 +12,13 @@ public sealed record ExecutionResult(int Done, IReadOnlyList<SyncIssue> Skipped)
 /// Lleva a cabo un plan. Cada operación se anota antes de empezar, vuelve a comprobar que todo siga
 /// como se vio al planificar y solo cambia la base cuando terminó bien.
 /// </summary>
-public sealed class PlanExecutor(SyncStore store, ICloudDrive cloud, IRecycleBin recycleBin, SyncPairContext pair)
+/// <param name="progress">Avisa antes (false) y después (true) de cada operación que sale bien.</param>
+public sealed class PlanExecutor(
+    SyncStore store,
+    ICloudDrive cloud,
+    IRecycleBin recycleBin,
+    SyncPairContext pair,
+    Action<SyncOperation, bool>? progress = null)
 {
     private const string PartSuffix = ".omnisync-part";
     private const string OldSuffix = ".omnisync-old";
@@ -34,8 +40,10 @@ public sealed class PlanExecutor(SyncStore store, ICloudDrive cloud, IRecycleBin
             var journal = store.Begin(pair.Id, operation);
             try
             {
+                progress?.Invoke(operation, false);
                 await RunAsync(journal, operation, ids, cancellationToken);
                 done++;
+                progress?.Invoke(operation, true);
             }
             catch (Exception error) when (error is ChangedException or CloudException or IOException or UnauthorizedAccessException)
             {

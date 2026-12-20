@@ -19,7 +19,8 @@ public sealed record FolderStatus(
     FolderState State,
     string? Message = null,
     DateTimeOffset? LastSync = null,
-    IReadOnlyList<string>? HeldDeletions = null);
+    IReadOnlyList<string>? HeldDeletions = null,
+    string? Detail = null);
 
 /// <summary>Carpetas protegidas en este equipo.</summary>
 public sealed record FolderLimits(IReadOnlyList<string> System, IReadOnlyList<string> Containers);
@@ -37,11 +38,14 @@ public sealed class SyncService(
     FolderLimits limits,
     string deviceName) : IDisposable
 {
+    private const int ActivityShown = 100;
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, FolderStatus> _status = [];
     private readonly Dictionary<string, IReadOnlyList<string>> _heldIds = [];
     private readonly Dictionary<string, HashSet<string>> _approved = [];
     private readonly Lock _statusLock = new();
+    private readonly List<ActivityEntry> _activity = [.. store.GetActivity(ActivityShown)];
 
     public event EventHandler? Changed;
 
@@ -56,6 +60,18 @@ public sealed class SyncService(
                 return Config.Folders
                     .Select(f => _status.TryGetValue(f.Id, out var s) ? s : new FolderStatus(f, FolderState.Waiting))
                     .ToList();
+            }
+        }
+    }
+
+    /// <summary>Lo último que se hizo, de lo más reciente a lo más antiguo.</summary>
+    public IReadOnlyList<ActivityEntry> Activity
+    {
+        get
+        {
+            lock (_statusLock)
+            {
+                return [.. _activity];
             }
         }
     }
@@ -191,16 +207,48 @@ public sealed class SyncService(
     private async Task SyncAsync(SyncFolder folder, CancellationToken cancellationToken)
     {
         var previous = Status.First(s => s.Folder.Id == folder.Id);
-        Report(previous with { State = FolderState.Syncing });
+        var syncing = previous with { State = FolderState.Syncing, Detail = "Buscando cambios…" };
+        Report(syncing);
+        var done = new List<OperationType>();
+
+        void Progress(SyncOperation operation, bool completed)
+        {
+            if (Verb(operation.Type) is not { } verb)
+            {
+                return; // Ajustes internos que no cambian ningún archivo.
+            }
+
+            var path = operation.NewPath is { } renamed && operation.Type is OperationType.MoveLocal or OperationType.MoveRemote
+                ? renamed
+                : operation.Path;
+            if (!completed)
+            {
+                Report(syncing with { Detail = $"{verb} {path}" });
+                return;
+            }
+
+            done.Add(operation.Type);
+            var entry = new ActivityEntry(DateTimeOffset.Now, folder.Name, operation.Type, path);
+            store.AddActivity(entry);
+            lock (_statusLock)
+            {
+                _activity.Insert(0, entry);
+                if (_activity.Count > ActivityShown)
+                {
+                    _activity.RemoveAt(ActivityShown);
+                }
+            }
+        }
+
         try
         {
             var runner = new SyncRunner(
-                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId), deviceName);
+                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId), deviceName, Progress);
             _approved.Remove(folder.Id, out var approved);
 
             // El escaneo y la base son síncronos: fuera del hilo de la interfaz.
             var result = await Task.Run(() => runner.RunAsync(approved, cancellationToken), cancellationToken);
-            Report(Describe(folder, result, previous.LastSync));
+            Report(Describe(folder, result, previous.LastSync) with { Detail = Summarize(done) });
         }
         catch (OperationCanceledException)
         {
@@ -213,6 +261,38 @@ public sealed class SyncService(
         {
             Report(new FolderStatus(folder, FolderState.Problem, error.Message, previous.LastSync));
         }
+    }
+
+    private static string? Verb(OperationType type) => type switch
+    {
+        OperationType.Upload => "Subiendo",
+        OperationType.Download => "Descargando",
+        OperationType.KeepBoth => "Guardando las dos versiones de",
+        OperationType.RecycleLocal or OperationType.RecycleRemote => "Enviando a la papelera",
+        OperationType.MoveLocal or OperationType.MoveRemote => "Moviendo",
+        OperationType.CreateLocalFolder or OperationType.CreateRemoteFolder => "Creando la carpeta",
+        _ => null,
+    };
+
+    private static string Summarize(List<OperationType> done)
+    {
+        var parts = new List<string>();
+        void Add(string one, string many, params OperationType[] types)
+        {
+            var count = done.Count(types.Contains);
+            if (count > 0)
+            {
+                parts.Add($"{count} {(count == 1 ? one : many)}");
+            }
+        }
+
+        Add("subido", "subidos", OperationType.Upload);
+        Add("descargado", "descargados", OperationType.Download);
+        Add("borrado", "borrados", OperationType.RecycleLocal, OperationType.RecycleRemote);
+        Add("movido", "movidos", OperationType.MoveLocal, OperationType.MoveRemote);
+        Add("conflicto", "conflictos", OperationType.KeepBoth);
+        Add("carpeta nueva", "carpetas nuevas", OperationType.CreateLocalFolder, OperationType.CreateRemoteFolder);
+        return parts.Count == 0 ? "Sin cambios" : string.Join(", ", parts);
     }
 
     private FolderStatus Describe(SyncFolder folder, CycleResult result, DateTimeOffset? lastSync)

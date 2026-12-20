@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using OmniSync.Core.Setup;
 
 namespace OmniSync.Infrastructure.Execution;
 
@@ -8,8 +9,11 @@ public interface IRecycleBin
     bool TryRecycle(string path);
 }
 
-public sealed class WindowsRecycleBin : IRecycleBin
+/// <param name="settings">Cómo está la papelera de una unidad; por defecto, lo que diga Windows.</param>
+public sealed class WindowsRecycleBin(Func<string, RecycleSettings>? settings = null) : IRecycleBin
 {
+    private readonly Func<string, RecycleSettings> _settings = settings ?? WindowsRecycleSettings.Read;
+
     private const uint Delete = 3;
     private const ushort Silent = 0x0004;
     private const ushort NoConfirmation = 0x0010;
@@ -29,6 +33,13 @@ public sealed class WindowsRecycleBin : IRecycleBin
             return false;
         }
 
+        // Se comprueba antes de pedirlo: con la papelera apagada o algo que no cabe, Windows borraría
+        // para siempre o dejaría la decisión a una ventana.
+        if (!RecycleRules.Fits(_settings(Path.GetPathRoot(full)!), SizeOf(full)))
+        {
+            return false;
+        }
+
         var operation = new FileOperation
         {
             Function = Delete,
@@ -38,6 +49,12 @@ public sealed class WindowsRecycleBin : IRecycleBin
 
         return SHFileOperationW(ref operation) == 0 && operation.Aborted == 0 && !Path.Exists(full);
     }
+
+    private static long SizeOf(string path) => File.Exists(path)
+        ? new FileInfo(path).Length
+        : new DirectoryInfo(path)
+            .EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
+            .Sum(f => f.Length);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct FileOperation

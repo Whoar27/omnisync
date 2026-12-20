@@ -94,6 +94,9 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
     private bool IsUnder(RemoteNode node, string rootId) =>
         node.ParentId == rootId || (Nodes.TryGetValue(node.ParentId, out var parent) && IsUnder(parent, rootId));
 
+    public Task<(long Used, long Total)> GetQuotaAsync(CancellationToken cancellationToken) =>
+        Task.FromResult((Contents.Values.Sum(c => (long)c.Length), 1_000_000L));
+
     public Task<string> EnsureAppFolderAsync(CancellationToken cancellationToken) => Task.FromResult(RootId);
 
     public Task<IReadOnlyList<RemoteNode>> ListFoldersAsync(string parentId, CancellationToken cancellationToken) =>

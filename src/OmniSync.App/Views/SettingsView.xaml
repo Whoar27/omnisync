@@ -1,0 +1,31 @@
+<UserControl x:Class="OmniSync.App.Views.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Footer}">
+            <DockPanel LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Cerrar sesión" Click="OnSignOut" />
+            </DockPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="28,24,28,10">
+                <TextBlock Style="{StaticResource Title}" Text="Configuración" />
+
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Cuenta" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding AccountName}" />
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding PersonText}" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="{Binding StorageText}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Acerca de" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Body}" Text="{Binding VersionText, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding DeviceText, Mode=OneWay}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

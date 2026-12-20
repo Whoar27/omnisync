@@ -1,0 +1,47 @@
+<UserControl x:Class="OmniSync.App.Views.FolderCard" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+    </UserControl.Resources>
+    <Border Style="{StaticResource Card}">
+        <StackPanel>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="Quitar" Click="OnRemove" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Body}" FontSize="15" FontWeight="SemiBold" Text="{Binding Name}" />
+                    <TextBlock Style="{StaticResource Muted}" Text="{Binding Path}" />
+                    <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding StateText}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="UpToDate">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="NeedsConfirmation">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Problem">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0" Text="{Binding Message}"
+                       Visibility="{Binding HasMessage, Converter={StaticResource Visible}}" />
+            <Border Background="{DynamicResource Brush.WarningSurface}" CornerRadius="6" Padding="12" Margin="0,8,0,0"
+                    Visibility="{Binding NeedsConfirmation, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Body}" Text="{Binding HeldText}" />
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button Content="Conservar los archivos" Click="OnKeep" Margin="0,0,8,0" />
+                        <Button Content="Borrar en ambos lados (van a la papelera)" Click="OnDelete"
+                                Foreground="{DynamicResource Brush.Danger}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -15,6 +15,7 @@ Ninguna.
 - [ ] Iniciar con Windows.
 - [ ] Porcentaje de avance en archivos grandes y abrir un archivo desde la actividad.
 - [ ] Vigilancia de cambios en las carpetas.
+- [ ] Estado de sincronización de cada archivo en la sección Archivos.
 - [ ] Instalador y actualizaciones con Velopack.
 - [ ] Modo oscuro y modo automático según Windows (después de completar la interfaz en claro).
 
@@ -30,6 +31,7 @@ Ninguna.
 - [x] Resultado de cada sincronización, actividad reciente, panel junto al reloj y avisos.
 - [x] Icono propio (se regenera con `tools/make-icon.ps1`).
 - [x] Prueba que mata el proceso a mitad de una descarga y de una subida.
+- [x] Secciones con barra lateral: Estado, Carpetas, Archivos, Actividad, Papelera y Configuración.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

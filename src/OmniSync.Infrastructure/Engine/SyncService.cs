@@ -76,6 +76,9 @@ public sealed class SyncService(
         }
     }
 
+    public Task<(long Used, long Total)> GetQuotaAsync(CancellationToken cancellationToken) =>
+        folders.GetQuotaAsync(cancellationToken);
+
     /// <summary>Nombres de las personas que ya tienen carpeta en la nube.</summary>
     public async Task<IReadOnlyList<string>> ListPeopleAsync(CancellationToken cancellationToken)
     {

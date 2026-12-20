@@ -1,0 +1,33 @@
+<UserControl x:Class="OmniSync.App.Views.FilesView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Footer}">
+            <DockPanel LastChildFill="False">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Abrir en el Explorador" Click="OnExplorer" />
+                <Button DockPanel.Dock="Left" Content="Atrás" Click="OnUp" IsEnabled="{Binding Browser.CanGoUp}" />
+            </DockPanel>
+        </Border>
+        <DockPanel Margin="28,24,28,10">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <TextBlock Style="{StaticResource Title}" Text="Archivos" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding Browser.Location}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="{Binding Browser.Note}" />
+            </StackPanel>
+            <ListBox x:Name="List" ItemsSource="{Binding Browser.Entries}" Background="{DynamicResource Brush.Surface}"
+                     BorderBrush="{DynamicResource Brush.Border}" Foreground="{DynamicResource Brush.Text}"
+                     HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     MouseDoubleClick="OnOpen" KeyDown="OnKey">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="4">
+                            <Image DockPanel.Dock="Left" Source="{Binding Image}" Width="24" Height="24" Margin="0,0,10,0" />
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Muted}" Text="{Binding Detail}"
+                                       VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBlock Style="{StaticResource Body}" Text="{Binding Name}" VerticalAlignment="Center"
+                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </DockPanel>
+</UserControl>

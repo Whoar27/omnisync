@@ -70,6 +70,13 @@ public sealed class GraphDrive(
         }
     }
 
+    public async Task<(long Used, long Total)> GetQuotaAsync(CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(() => Request(HttpMethod.Get, $"{Api}?$select=quota"), cancellationToken);
+        var quota = (await ReadAsync(response, cancellationToken)).GetProperty("quota");
+        return (quota.GetProperty("used").GetInt64(), quota.GetProperty("total").GetInt64());
+    }
+
     public async Task<string> EnsureAppFolderAsync(CancellationToken cancellationToken)
     {
         const string name = "OmniSync";

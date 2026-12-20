@@ -3,9 +3,11 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Auth;
 using OmniSync.Infrastructure.Data;
 using OmniSync.Infrastructure.Engine;
+using OmniSync.Infrastructure.Execution;
 
 namespace OmniSync.App.ViewModels;
 
@@ -15,6 +17,16 @@ public enum Screen
     Person,
     Folders,
     Status,
+}
+
+public enum Section
+{
+    Home,
+    Folders,
+    Files,
+    Activity,
+    Trash,
+    Settings,
 }
 
 /// <summary>El estado de la ventana. Sin servicio solo sirve para mostrar datos de ejemplo.</summary>
@@ -30,11 +42,70 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    private const int RecentShown = 5;
+
+    private Section _section;
+    private string _storage = "";
+
     public Screen Step
     {
         get => _step;
-        set => Set(ref _step, value);
+        set
+        {
+            Set(ref _step, value);
+            Raise(nameof(SetupVisibility));
+        }
     }
+
+    private IReadOnlyList<ActivityEntry> _shown = [];
+
+    public Visibility MessageVisibility =>
+        Busy.Length == 0 && Error.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility SetupVisibility => Step == Screen.Status ? Visibility.Collapsed : Visibility.Visible;
+
+    public Section Section
+    {
+        get => _section;
+        set
+        {
+            Set(ref _section, value);
+            if (value == Section.Files)
+            {
+                Browser.Reload();
+            }
+            else if (value == Section.Settings)
+            {
+                _ = LoadStorageAsync();
+            }
+        }
+    }
+
+    public FileBrowser Browser { get; } = new();
+
+    public string StorageText
+    {
+        get => _storage;
+        set => Set(ref _storage, value);
+    }
+
+    public string PersonText => $"Carpeta en OneDrive: OmniSync/{Person}";
+
+    public static string DeviceText => "Este equipo: " + Environment.MachineName;
+
+    public static string VersionText =>
+        "OmniSync " + typeof(MainViewModel).Assembly.GetName().Version?.ToString(3);
+
+    /// <summary>Cancelar solo tiene sentido al añadir carpetas más tarde.</summary>
+    public Visibility CancelVisibility { get; private set; } = Visibility.Collapsed;
+
+    public ObservableCollection<FolderRow> Attention { get; } = [];
+
+    public ObservableCollection<ActivityRow> Recent { get; } = [];
+
+    public ObservableCollection<ActivityRow> Trash { get; } = [];
+
+    public Visibility NoTrashVisibility => Trash.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public string AccountName
     {
@@ -51,7 +122,11 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     public string Error
     {
         get => _error;
-        set => Set(ref _error, value);
+        set
+        {
+            Set(ref _error, value);
+            Raise(nameof(MessageVisibility));
+        }
     }
 
     /// <summary>Vacío cuando se puede usar la ventana.</summary>
@@ -62,6 +137,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         {
             Set(ref _busy, value);
             Raise(nameof(Idle));
+            Raise(nameof(MessageVisibility));
         }
     }
 
@@ -172,7 +248,29 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             Choices.Add(choice);
         }
 
+        CancelVisibility = selectAll ? Visibility.Collapsed : Visibility.Visible;
+        Raise(nameof(CancelVisibility));
         Step = Screen.Folders;
+    }
+
+    public void CancelChoices() => Step = Screen.Status;
+
+    public async Task LoadStorageAsync()
+    {
+        if (service is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (used, total) = await service.GetQuotaAsync(CancellationToken.None);
+            StorageText = $"OneDrive: {Sizes.Text(used)} de {Sizes.Text(total)} usados";
+        }
+        catch (Exception error) when (error is CloudException or OperationCanceledException)
+        {
+            StorageText = ""; // Es solo informativo.
+        }
     }
 
     public void AddChoice(string path)
@@ -270,6 +368,18 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         var rows = statuses.Select(s => new FolderRow(s)).ToList();
         Folders.Clear();
         rows.ForEach(Folders.Add);
+        Attention.Clear();
+        foreach (var row in rows.Where(r => r.State is FolderState.Problem or FolderState.NeedsConfirmation))
+        {
+            Attention.Add(row);
+        }
+
+        var roots = rows.Select(r => (r.Name, r.Path)).ToList();
+        var syncing = rows.Any(r => r.State == FolderState.Syncing);
+        if (!syncing)
+        {
+            Browser.SetRoots(roots);
+        }
         Raise(nameof(Summary));
         Raise(nameof(Paused));
         Raise(nameof(PauseText));
@@ -278,13 +388,34 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public void ShowActivity(IReadOnlyList<ActivityEntry> entries)
     {
+        ArgumentNullException.ThrowIfNull(entries);
+        if (entries.SequenceEqual(_shown))
+        {
+            return;
+        }
+
+        _shown = entries;
+        Browser.Reload();
         Activity.Clear();
         foreach (var entry in entries)
         {
             Activity.Add(new ActivityRow(entry));
         }
 
+        Recent.Clear();
+        foreach (var row in Activity.Take(RecentShown))
+        {
+            Recent.Add(row);
+        }
+
+        Trash.Clear();
+        foreach (var entry in entries.Where(e => e.Type is OperationType.RecycleLocal or OperationType.RecycleRemote))
+        {
+            Trash.Add(new ActivityRow(entry));
+        }
+
         Raise(nameof(NoActivityVisibility));
+        Raise(nameof(NoTrashVisibility));
     }
 
     public void Dispose() => _sync.Dispose();
@@ -293,6 +424,7 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     {
         AccountName = accountName;
         await service!.UseAccountAsync(accountName);
+        _ = LoadStorageAsync();
         if (service.Config.Person is { } person)
         {
             Person = person;

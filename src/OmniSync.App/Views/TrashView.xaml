@@ -1,0 +1,20 @@
+<UserControl x:Class="OmniSync.App.Views.TrashView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Footer}">
+            <DockPanel LastChildFill="False">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Abrir Papelera de Windows" Click="OnWindows" />
+                <Button DockPanel.Dock="Right" Content="Abrir OneDrive en la web" Click="OnCloud" Margin="0,0,8,0" />
+            </DockPanel>
+        </Border>
+        <DockPanel Margin="28,24,28,10">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                <TextBlock Style="{StaticResource Title}" Text="Papelera" />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="OmniSync nunca borra para siempre. Estos son los últimos borrados que sincronizó: recupéralos desde la papelera que indica cada uno." />
+                <TextBlock Style="{StaticResource Muted}" Margin="0,12,0,0" Text="No hay borrados recientes." Visibility="{Binding NoTrashVisibility}" />
+            </StackPanel>
+            <ListBox ItemsSource="{Binding Trash}" ItemTemplate="{StaticResource ActivityTemplate}"
+                     Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Brush.Text}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+        </DockPanel>
+    </DockPanel>
+</UserControl>

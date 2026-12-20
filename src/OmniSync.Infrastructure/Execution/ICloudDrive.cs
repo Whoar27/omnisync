@@ -30,6 +30,9 @@ public sealed record RemoteChanges(
 /// <summary>La carpeta OmniSync y las de cada persona dentro de ella.</summary>
 public interface ICloudFolders
 {
+    /// <summary>Espacio usado y total del OneDrive, en bytes.</summary>
+    Task<(long Used, long Total)> GetQuotaAsync(CancellationToken cancellationToken);
+
     /// <summary>Identificador de la carpeta OmniSync; la crea si no existe.</summary>
     Task<string> EnsureAppFolderAsync(CancellationToken cancellationToken);
 

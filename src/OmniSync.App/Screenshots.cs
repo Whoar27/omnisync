@@ -53,12 +53,25 @@ internal static class Screenshots
 
         var window = new MainWindow(model) { ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
         window.Show();
-        foreach (var step in Enum.GetValues<Screen>())
+        void Capture(string name)
+        {
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Write(window, Path.Combine(folder, name + ".png"));
+        }
+
+        foreach (var step in new[] { Screen.SignIn, Screen.Person, Screen.Folders })
         {
             model.Step = step;
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Capture($"{(int)step + 1}-{step}");
+        }
 
-            Write(window, Path.Combine(folder, $"{(int)step + 1}-{step}.png"));
+        model.Step = Screen.Status;
+        model.StorageText = "OneDrive: 12,4 GB de 1 TB usados";
+        model.Browser.SetRoots([("Documentos", @"C:\Users\homero\Documentos"), ("Videos", @"C:\Users\homero\Videos")]);
+        foreach (var section in Enum.GetValues<Section>())
+        {
+            model.Section = section;
+            Capture($"6-{(int)section}-{section}");
         }
     }
 

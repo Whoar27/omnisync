@@ -24,6 +24,7 @@ internal static class Screenshots
         using var model = new MainViewModel(null, null) { Person = "homero", AccountName = "cuenta@ejemplo.com" };
         model.People.Add("pedroperez");
         model.People.Add("whoar");
+        model.RefreshPeopleView();
         model.Choices.Add(new FolderChoice("Escritorio", @"C:\Users\homero\Desktop", null, null));
         model.Choices.Add(new FolderChoice("Documentos", @"C:\Users\homero\Documents", null, null));
         model.Choices.Add(new FolderChoice(

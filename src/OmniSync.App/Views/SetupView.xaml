@@ -45,22 +45,30 @@
             </Grid>
             <Grid Visibility="{Binding Step, Converter={StaticResource Is}, ConverterParameter=Person}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                    <StackPanel MaxWidth="520" HorizontalAlignment="Center" Margin="0,16,0,0">
                         <TextBlock Style="{StaticResource Title}" Text="¿Quién usa este equipo?" />
-                        <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,16" Text="Tus archivos se guardan en OmniSync, en una carpeta con tu nombre." />
-                        <Border Style="{StaticResource Card}" Background="{DynamicResource Brush.WarningSurface}">
-                            <TextBlock Style="{StaticResource Body}"
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,18"
+                                   Text="Tus archivos se guardan en una carpeta con tu nombre." />
+                        <StackPanel Visibility="{Binding PeopleVisibility}">
+                            <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,8" Text="Elige tu nombre" />
+                            <ItemsControl ItemsSource="{Binding People}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource PersonCard}" Content="{Binding}" Tag="{Binding}" Click="OnPerson" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,14,0,8"
+                                   Text="{Binding NewPersonTitle}" />
+                        <TextBox x:Name="NewPerson" MaxLength="64" KeyDown="OnNewPersonKeyDown" FontSize="15" Padding="12,9" />
+                        <DockPanel Margin="0,18,0,0">
+                            <TextBlock DockPanel.Dock="Left" Margin="0,1,10,0" FontSize="16" VerticalAlignment="Top"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE7BA;"
+                                       Foreground="{DynamicResource Brush.Warning}" />
+                            <TextBlock Style="{StaticResource Muted}"
                                        Text="Quien use esta misma cuenta de Microsoft puede ver y cambiar los archivos de todas las carpetas." />
-                        </Border>
-                        <ItemsControl ItemsSource="{Binding People}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding}" Tag="{Binding}" Click="OnPerson" Margin="0,0,0,8" HorizontalContentAlignment="Left" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Style="{StaticResource Body}" Margin="0,12,0,6" Text="Nombre nuevo" />
-                        <TextBox x:Name="NewPerson" MaxLength="64" KeyDown="OnNewPersonKeyDown" />
+                        </DockPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

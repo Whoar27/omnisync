@@ -1,6 +1,8 @@
 <ResourceDictionary xmlns:core="clr-namespace:OmniSync.Core.Setup;assembly=OmniSync.Core" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:views="clr-namespace:OmniSync.App.Views">
+                    xmlns:views="clr-namespace:OmniSync.App.Views"
+                    xmlns:app="clr-namespace:OmniSync.App">
+    <app:InitialConverter x:Key="Initial" />
     <!-- Marco de cada pantalla: título y descripción fijos, contenido y pie (solo si hay acciones). -->
     <Style TargetType="views:PageFrame">
         <Setter Property="Template">
@@ -42,6 +44,43 @@
     </Style>
     <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource Body}">
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+    </Style>
+
+    <!-- Una persona de la lista: círculo con su inicial, nombre y una flecha. -->
+    <Style x:Key="PersonCard" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Box" CornerRadius="8" Padding="14,10" BorderThickness="1"
+                            Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="12"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE76C;"
+                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="18" Margin="0,0,14,0"
+                                    Background="{DynamicResource Brush.Accent}">
+                                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Initial}}"
+                                           FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.OnAccent}" />
+                            </Border>
+                            <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="{TemplateBinding Content}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="Card" TargetType="Border">

@@ -251,6 +251,16 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public ObservableCollection<string> People { get; } = [];
 
+    internal void RefreshPeopleView()
+    {
+        Raise(nameof(PeopleVisibility));
+        Raise(nameof(NewPersonTitle));
+    }
+
+    public Visibility PeopleVisibility => People.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    public string NewPersonTitle => People.Count == 0 ? "Escribe tu nombre" : "O escribe un nombre nuevo";
+
     public ObservableCollection<FolderChoice> Choices { get; } = [];
 
     public ObservableCollection<FolderRow> Folders { get; } = [];
@@ -755,6 +765,8 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             People.Add(name);
         }
 
+        Raise(nameof(PeopleVisibility));
+        Raise(nameof(NewPersonTitle));
         Step = Screen.Person;
     }
 

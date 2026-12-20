@@ -230,6 +230,19 @@ public sealed class SyncStore : IDisposable
         Execute("INSERT OR REPLACE INTO remote_cursor VALUES ($p, $c)", ("$p", pair), ("$c", cursor));
     });
 
+    /// <summary>Quita del estado base esos elementos: dejan de poder darse por borrados.</summary>
+    public void ForgetItems(string pair, IEnumerable<string> remoteIds) => InTransaction(() =>
+    {
+        ArgumentNullException.ThrowIfNull(remoteIds);
+
+        foreach (var id in remoteIds)
+        {
+            Execute("DELETE FROM base_item WHERE pair = $p AND remote_id = $i", ("$p", pair), ("$i", id));
+        }
+
+        Execute("DELETE FROM cycle WHERE pair = $p", ("$p", pair));
+    });
+
     /// <summary>
     /// Olvida la nube y el estado base a la vez. Después nada puede darse por borrado: lo que solo
     /// esté en un lado se copia al otro y lo distinto se conserva dos veces.

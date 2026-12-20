@@ -1,0 +1,258 @@
+using OmniSync.Core.Setup;
+using OmniSync.Core.Sync;
+using OmniSync.Infrastructure.Data;
+using OmniSync.Infrastructure.Execution;
+
+namespace OmniSync.Infrastructure.Engine;
+
+public enum FolderState
+{
+    Waiting,
+    Syncing,
+    UpToDate,
+    NeedsConfirmation,
+    Problem,
+}
+
+public sealed record FolderStatus(
+    SyncFolder Folder,
+    FolderState State,
+    string? Message = null,
+    DateTimeOffset? LastSync = null,
+    IReadOnlyList<string>? HeldDeletions = null);
+
+/// <summary>Carpetas protegidas en este equipo.</summary>
+public sealed record FolderLimits(IReadOnlyList<string> System, IReadOnlyList<string> Containers);
+
+/// <summary>
+/// Las carpetas configuradas y su sincronización. Todo lo que toca el estado pasa por un turno único,
+/// así que la interfaz puede llamar mientras se sincroniza.
+/// </summary>
+public sealed class SyncService(
+    ConfigStore configStore,
+    SyncStore store,
+    ICloudDrive cloud,
+    ICloudFolders folders,
+    IRecycleBin recycleBin,
+    FolderLimits limits,
+    string deviceName) : IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<string, FolderStatus> _status = [];
+    private readonly Dictionary<string, IReadOnlyList<string>> _heldIds = [];
+    private readonly Dictionary<string, HashSet<string>> _approved = [];
+    private readonly Lock _statusLock = new();
+
+    public event EventHandler? Changed;
+
+    public AppConfig Config { get; private set; } = configStore.Load();
+
+    public IReadOnlyList<FolderStatus> Status
+    {
+        get
+        {
+            lock (_statusLock)
+            {
+                return Config.Folders
+                    .Select(f => _status.TryGetValue(f.Id, out var s) ? s : new FolderStatus(f, FolderState.Waiting))
+                    .ToList();
+            }
+        }
+    }
+
+    /// <summary>Nombres de las personas que ya tienen carpeta en la nube.</summary>
+    public async Task<IReadOnlyList<string>> ListPeopleAsync(CancellationToken cancellationToken)
+    {
+        var root = await folders.EnsureAppFolderAsync(cancellationToken);
+        return (await folders.ListFoldersAsync(root, cancellationToken)).Select(f => f.Name).Order().ToList();
+    }
+
+    public Task SetPersonAsync(string name, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        var clean = FolderRules.CleanName(name) ?? throw new ArgumentException("Ese nombre no es válido.", nameof(name));
+        if (Config.Folders.Count > 0 && !string.Equals(clean, Config.Person, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Quita las carpetas antes de cambiar de persona.");
+        }
+
+        var root = await folders.EnsureAppFolderAsync(cancellationToken);
+        var person = await folders.EnsureFolderAsync(root, clean, cancellationToken);
+        Save(Config with { Person = person.Name, PersonFolderId = person.Id });
+    }, cancellationToken);
+
+    public string? CheckFolder(string path) =>
+        FolderRules.Check(path, Config.Folders.Select(f => f.LocalPath), limits.System, limits.Containers);
+
+    public Task AddFolderAsync(string path, string name, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var clean = FolderRules.CleanName(name) ?? throw new ArgumentException("Ese nombre no es válido.", nameof(name));
+        var parent = Config.PersonFolderId ?? throw new InvalidOperationException("Falta elegir la persona.");
+
+        if (CheckFolder(full) is { } problem)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
+        if (!Directory.Exists(full))
+        {
+            throw new InvalidOperationException("La carpeta no existe.");
+        }
+
+        if (Config.Folders.Any(f => string.Equals(f.Name, clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException($"Ya sincronizas otra carpeta llamada «{clean}».");
+        }
+
+        var node = await folders.EnsureFolderAsync(parent, clean, cancellationToken);
+        var folder = new SyncFolder(Guid.NewGuid().ToString("N"), node.Name, full, node.Id);
+        Save(Config with { Folders = [.. Config.Folders, folder] });
+    }, cancellationToken);
+
+    /// <summary>Deja de sincronizar. No borra ningún archivo, ni aquí ni en la nube.</summary>
+    public Task RemoveFolderAsync(string id) => LockedAsync(() =>
+    {
+        Save(Config with { Folders = Config.Folders.Where(f => f.Id != id).ToList() });
+        store.ResetPair(id);
+        Forget(id);
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+
+    public Task SetPausedAsync(bool paused) => LockedAsync(() =>
+    {
+        Save(Config with { Paused = paused });
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+
+    /// <summary>La persona confirma los borrados retenidos: se harán en el siguiente ciclo.</summary>
+    public Task ApproveDeletionsAsync(string id) => LockedAsync(() =>
+    {
+        if (_heldIds.TryGetValue(id, out var held))
+        {
+            _approved[id] = held.ToHashSet(StringComparer.Ordinal);
+        }
+
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+
+    /// <summary>La persona no quiere borrar: lo que falta en un lado se vuelve a copiar.</summary>
+    public Task KeepFilesAsync(string id) => LockedAsync(() =>
+    {
+        if (_heldIds.TryGetValue(id, out var held))
+        {
+            store.ForgetItems(id, held);
+            Forget(id);
+        }
+
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+
+    public Task SyncAllAsync(CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        foreach (var folder in Config.Folders)
+        {
+            if (Config.Paused)
+            {
+                break;
+            }
+
+            await SyncAsync(folder, cancellationToken);
+        }
+    }, cancellationToken);
+
+    public void Dispose()
+    {
+        store.Dispose();
+        _gate.Dispose();
+    }
+
+    private async Task SyncAsync(SyncFolder folder, CancellationToken cancellationToken)
+    {
+        var previous = Status.First(s => s.Folder.Id == folder.Id);
+        Report(previous with { State = FolderState.Syncing });
+        try
+        {
+            var runner = new SyncRunner(
+                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId), deviceName);
+            _approved.Remove(folder.Id, out var approved);
+
+            // El escaneo y la base son síncronos: fuera del hilo de la interfaz.
+            var result = await Task.Run(() => runner.RunAsync(approved, cancellationToken), cancellationToken);
+            Report(Describe(folder, result, previous.LastSync));
+        }
+        catch (OperationCanceledException)
+        {
+            Report(previous);
+            throw;
+        }
+#pragma warning disable CA1031 // Un fallo en una carpeta se muestra y no detiene a las demás.
+        catch (Exception error)
+#pragma warning restore CA1031
+        {
+            Report(new FolderStatus(folder, FolderState.Problem, error.Message, previous.LastSync));
+        }
+    }
+
+    private FolderStatus Describe(SyncFolder folder, CycleResult result, DateTimeOffset? lastSync)
+    {
+        var held = result.Plan.HeldDeletions;
+        _heldIds[folder.Id] = held.Select(o => o.Base!.RemoteId).ToList();
+
+        if (held.Count > 0)
+        {
+            return new FolderStatus(
+                folder, FolderState.NeedsConfirmation, $"Hay {held.Count} borrados esperando tu confirmación.",
+                lastSync, held.Select(o => o.Path).ToList());
+        }
+
+        var issue = result.Skipped.Concat(result.Plan.Issues).FirstOrDefault();
+        if (result.Plan.Status != PlanStatus.Ready || issue is not null)
+        {
+            var message = issue is null ? "En pausa." : issue.Path.Length == 0 ? issue.Reason : $"{issue.Path}: {issue.Reason}";
+            return new FolderStatus(folder, FolderState.Problem, message, lastSync);
+        }
+
+        return new FolderStatus(folder, FolderState.UpToDate, LastSync: DateTimeOffset.Now);
+    }
+
+    private void Report(FolderStatus status)
+    {
+        lock (_statusLock)
+        {
+            _status[status.Folder.Id] = status;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Forget(string id)
+    {
+        lock (_statusLock)
+        {
+            _status.Remove(id);
+        }
+
+        _heldIds.Remove(id);
+        _approved.Remove(id);
+    }
+
+    private void Save(AppConfig config)
+    {
+        configStore.Save(config);
+        Config = config;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task LockedAsync(Func<Task> action, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+}

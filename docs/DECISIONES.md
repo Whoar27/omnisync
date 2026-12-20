@@ -33,3 +33,6 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
 12. **Interfaz primero en modo claro** (pedido del dueño). Se termina completa en claro, con los colores
     como recursos con nombre de función y `DynamicResource`, para añadir después el modo oscuro y el
     automático del sistema sin tocar las pantallas.
+13. **Cada carpeta es un par independiente** con un identificador nuevo en cada alta. Quitarla no borra
+    nada; volver a añadirla empieza sin historia. No se admiten carpetas solapadas ni del sistema.
+    Dos equipos de la misma persona con carpetas del mismo nombre comparten la carpeta en la nube.

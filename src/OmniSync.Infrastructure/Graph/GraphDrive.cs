@@ -18,7 +18,7 @@ namespace OmniSync.Infrastructure.Graph;
 public sealed class GraphDrive(
     HttpClient http,
     Func<CancellationToken, Task<string>> getToken,
-    Func<TimeSpan, CancellationToken, Task>? delay = null) : ICloudDrive
+    Func<TimeSpan, CancellationToken, Task>? delay = null) : ICloudDrive, ICloudFolders
 {
     /// <summary>Microsoft exige múltiplos de 320 KiB.</summary>
     public const int FragmentSize = 32 * 320 * 1024;
@@ -69,6 +69,43 @@ public sealed class GraphDrive(
                 reset);
         }
     }
+
+    public async Task<string> EnsureAppFolderAsync(CancellationToken cancellationToken)
+    {
+        const string name = "OmniSync";
+        using var found = await SendAsync(() => Request(HttpMethod.Get, $"{Api}/root:/{name}"), cancellationToken);
+        if (found.StatusCode != HttpStatusCode.NotFound)
+        {
+            return Folder(await ReadAsync(found, cancellationToken), name).Id;
+        }
+
+        var body = new JsonObject { ["name"] = name, ["folder"] = new JsonObject(), [Conflict] = "fail" };
+        using var created = await SendAsync(
+            () => Request(HttpMethod.Post, $"{Api}/root/children", Json(body)), cancellationToken);
+        return Node(await ReadAsync(created, cancellationToken)).Id;
+    }
+
+    public async Task<IReadOnlyList<RemoteNode>> ListFoldersAsync(string parentId, CancellationToken cancellationToken)
+    {
+        var result = new List<RemoteNode>();
+        string? url = $"{Api}/items/{Escape(parentId)}/children";
+        while (url is not null)
+        {
+            var current = url;
+            using var response = await SendAsync(() => Request(HttpMethod.Get, current), cancellationToken);
+            var page = await ReadAsync(response, cancellationToken);
+            result.AddRange(page.GetProperty("value").EnumerateArray()
+                .Select(ToNode).OfType<RemoteNode>().Where(n => n.Kind == ItemKind.Folder));
+            url = page.TryGetProperty("@odata.nextLink", out var next) ? next.GetString() : null;
+        }
+
+        return result;
+    }
+
+    public async Task<RemoteNode> EnsureFolderAsync(string parentId, string name, CancellationToken cancellationToken) =>
+        (await ListFoldersAsync(parentId, cancellationToken))
+            .FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
+        ?? await CreateFolderAsync(parentId, name, cancellationToken);
 
     public async Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken)
     {
@@ -213,6 +250,11 @@ public sealed class GraphDrive(
 
     private static long NextOffset(JsonElement session) => long.Parse(
         session.GetProperty("nextExpectedRanges")[0].GetString()!.Split('-')[0], CultureInfo.InvariantCulture);
+
+    private static RemoteNode Folder(JsonElement item, string name) =>
+        Node(item) is { Kind: ItemKind.Folder } folder
+            ? folder
+            : throw new CloudException($"En OneDrive hay un archivo llamado «{name}» donde debe ir la carpeta.");
 
     private static RemoteNode Node(JsonElement item) =>
         ToNode(item) ?? throw new CloudException("OneDrive devolvió un elemento inesperado.");

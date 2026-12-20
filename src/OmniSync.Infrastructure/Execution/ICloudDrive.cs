@@ -27,6 +27,18 @@ public sealed class CloudException : Exception
 public sealed record RemoteChanges(
     IReadOnlyList<RemoteNode> Changed, IReadOnlyList<string> RemovedIds, string Cursor, bool Reset = false);
 
+/// <summary>La carpeta OmniSync y las de cada persona dentro de ella.</summary>
+public interface ICloudFolders
+{
+    /// <summary>Identificador de la carpeta OmniSync; la crea si no existe.</summary>
+    Task<string> EnsureAppFolderAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RemoteNode>> ListFoldersAsync(string parentId, CancellationToken cancellationToken);
+
+    /// <summary>La carpeta con ese nombre, sin distinguir mayúsculas; la crea si no existe.</summary>
+    Task<RemoteNode> EnsureFolderAsync(string parentId, string name, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Operaciones sobre la nube. Las que cambian algo son condicionales: si la versión no coincide
 /// o el nombre ya existe, lanzan <see cref="CloudException"/> sin hacer nada.

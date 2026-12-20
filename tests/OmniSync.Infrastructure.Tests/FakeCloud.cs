@@ -5,7 +5,7 @@ using OmniSync.Infrastructure.Execution;
 namespace OmniSync.Infrastructure.Tests;
 
 /// <summary>Nube en memoria con las mismas condiciones que exige <see cref="ICloudDrive"/>.</summary>
-internal sealed class FakeCloud : ICloudDrive
+internal sealed class FakeCloud : ICloudDrive, ICloudFolders
 {
     public const string RootId = "raiz";
 
@@ -78,17 +78,32 @@ internal sealed class FakeCloud : ICloudDrive
     /// <summary>La próxima consulta dirá que el cursor caducó.</summary>
     public bool ExpireCursor { get; set; }
 
-    private readonly HashSet<string> _listed = [];
+    private readonly Dictionary<string, HashSet<string>> _listed = [];
 
     public Task<RemoteChanges> GetChangesAsync(string rootId, string? cursor, CancellationToken cancellationToken)
     {
-        var removed = _listed.Except(Nodes.Keys).ToList();
-        _listed.Clear();
-        _listed.UnionWith(Nodes.Keys);
+        var inside = Nodes.Values.Where(n => IsUnder(n, rootId)).ToList();
+        var ids = inside.Select(n => n.Id).ToHashSet();
+        var removed = _listed.TryGetValue(rootId, out var before) ? before.Except(ids).ToList() : [];
+        _listed[rootId] = ids;
         var reset = ExpireCursor;
         ExpireCursor = false;
-        return Task.FromResult(new RemoteChanges([.. Nodes.Values], removed, "c" + ++_next, reset));
+        return Task.FromResult(new RemoteChanges(inside, removed, "c" + ++_next, reset));
     }
+
+    private bool IsUnder(RemoteNode node, string rootId) =>
+        node.ParentId == rootId || (Nodes.TryGetValue(node.ParentId, out var parent) && IsUnder(parent, rootId));
+
+    public Task<string> EnsureAppFolderAsync(CancellationToken cancellationToken) => Task.FromResult(RootId);
+
+    public Task<IReadOnlyList<RemoteNode>> ListFoldersAsync(string parentId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<RemoteNode>>(
+            Nodes.Values.Where(n => n.ParentId == parentId && n.Kind == ItemKind.Folder).ToList());
+
+    public Task<RemoteNode> EnsureFolderAsync(string parentId, string name, CancellationToken cancellationToken) =>
+        Task.FromResult(
+            Nodes.Values.FirstOrDefault(n => n.ParentId == parentId && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? Add(parentId, name));
 
     public Task<RemoteNode> CreateFolderAsync(string parentId, string name, CancellationToken cancellationToken)
     {

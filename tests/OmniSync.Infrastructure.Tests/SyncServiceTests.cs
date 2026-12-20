@@ -1,0 +1,120 @@
+using OmniSync.Infrastructure.Data;
+using OmniSync.Infrastructure.Engine;
+using OmniSync.Infrastructure.Execution;
+
+namespace OmniSync.Infrastructure.Tests;
+
+public sealed class SyncServiceTests : IDisposable, IRecycleBin
+{
+    private readonly TempFolder _temp = new();
+    private readonly FakeCloud _cloud = new();
+    private readonly SyncService _service;
+
+    public SyncServiceTests() => _service = Create();
+
+    public void Dispose()
+    {
+        _service.Dispose();
+        _temp.Dispose();
+    }
+
+    public bool TryRecycle(string path)
+    {
+        Directory.CreateDirectory(_temp.Full("papelera"));
+        File.Move(path, _temp.Full("papelera/" + Guid.NewGuid().ToString("N")));
+        return true;
+    }
+
+    private SyncService Create() => new(
+        new ConfigStore(_temp.Full("config.json")), SyncStore.Open(_temp.Full("estado.db")),
+        _cloud, _cloud, this, new FolderLimits([], []), "PC1");
+
+    private async Task<SyncFolder> AddAsync(string name, int files)
+    {
+        Directory.CreateDirectory(_temp.Full(name));
+        for (var i = 0; i < files; i++)
+        {
+            _temp.Write($"{name}/f{i}.txt", name + i);
+        }
+
+        await _service.SetPersonAsync("homero", default);
+        await _service.AddFolderAsync(_temp.Full(name), name, default);
+        return _service.Config.Folders[^1];
+    }
+
+    [Fact]
+    public async Task Each_folder_syncs_inside_the_folder_of_the_person()
+    {
+        await AddAsync("Documentos", 2);
+        await AddAsync("Fotos", 1);
+
+        await _service.SyncAllAsync(default);
+
+        Assert.All(_service.Status, s => Assert.Equal(FolderState.UpToDate, s.State));
+        var person = _cloud.Nodes.Values.Single(n => n.Name == "homero");
+        Assert.Equal(["Documentos", "Fotos"], _cloud.Nodes.Values.Where(n => n.ParentId == person.Id).Select(n => n.Name).Order());
+        Assert.Equal(6, _cloud.Nodes.Count);
+    }
+
+    [Fact]
+    public async Task Removing_and_adding_a_folder_again_deletes_nothing()
+    {
+        var folder = await AddAsync("Documentos", 2);
+        await _service.SyncAllAsync(default);
+
+        await _service.RemoveFolderAsync(folder.Id);
+        File.Delete(_temp.Full("Documentos/f0.txt"));
+        await _service.AddFolderAsync(_temp.Full("Documentos"), "Documentos", default);
+        await _service.SyncAllAsync(default);
+
+        Assert.True(File.Exists(_temp.Full("Documentos/f0.txt")));
+        Assert.Empty(_cloud.Recycled);
+    }
+
+    [Fact]
+    public async Task Held_deletions_can_be_confirmed_or_undone()
+    {
+        var folder = await AddAsync("Documentos", 12);
+        await _service.SyncAllAsync(default);
+        void DeleteAll() => Directory.GetFiles(_temp.Full("Documentos")).ToList().ForEach(File.Delete);
+
+        DeleteAll();
+        await _service.SyncAllAsync(default);
+        Assert.Equal(FolderState.NeedsConfirmation, _service.Status[0].State);
+
+        await _service.KeepFilesAsync(folder.Id);
+        await _service.SyncAllAsync(default);
+        Assert.Equal(12, Directory.GetFiles(_temp.Full("Documentos")).Length);
+        Assert.Empty(_cloud.Recycled);
+
+        DeleteAll();
+        await _service.SyncAllAsync(default);
+        await _service.ApproveDeletionsAsync(folder.Id);
+        await _service.SyncAllAsync(default);
+        Assert.Equal(12, _cloud.Recycled.Count);
+    }
+
+    [Fact]
+    public async Task Overlapping_folders_are_rejected()
+    {
+        await AddAsync("Documentos", 0);
+        Directory.CreateDirectory(_temp.Full("Documentos/dentro"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.AddFolderAsync(_temp.Full("Documentos/dentro"), "dentro", default));
+    }
+
+    [Fact]
+    public async Task The_settings_survive_a_restart_and_a_pause_stops_syncing()
+    {
+        await AddAsync("Documentos", 1);
+        await _service.SetPausedAsync(true);
+
+        using var again = Create();
+        await again.SyncAllAsync(default);
+
+        Assert.True(again.Config.Paused);
+        Assert.Equal("Documentos", Assert.Single(again.Config.Folders).Name);
+        Assert.DoesNotContain(_cloud.Nodes.Values, n => n.Name == "f0.txt");
+    }
+}

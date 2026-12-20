@@ -47,3 +47,5 @@ puede ver y borrar lo de los demás. Antes de adoptarla hay que informar al due�
     avisa desde el 70 % y en rojo desde el 90 %.
 18. **La sesión de subida se guarda en la base** (es una dirección temporal que solo permite subir ese
     archivo) y se reanuda únicamente con el mismo contenido, destino y versión reemplazada.
+19. **Apariencia «Como Windows» por defecto**, con claro y oscuro a elegir. El menú del icono junto al
+    reloj y los cuadros de confirmación usan el aspecto de Windows.

@@ -136,7 +136,7 @@ public sealed class SyncService(
         }
 
         var previous = Config;
-        Save(previous.Account is null ? previous with { Account = account } : new AppConfig { Account = account });
+        Save(previous.Account is null ? previous with { Account = account } : new AppConfig { Account = account, Theme = previous.Theme });
         if (previous.Account is not null)
         {
             foreach (var folder in previous.Folders)
@@ -190,6 +190,12 @@ public sealed class SyncService(
     public Task SetPausedAsync(bool paused) => LockedAsync(() =>
     {
         Save(Config with { Paused = paused });
+        return Task.CompletedTask;
+    }, CancellationToken.None);
+
+    public Task SetThemeAsync(AppTheme theme) => LockedAsync(() =>
+    {
+        Save(Config with { Theme = theme });
         return Task.CompletedTask;
     }, CancellationToken.None);
 

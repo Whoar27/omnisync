@@ -1,0 +1,17 @@
+<!-- Las mismas claves que Light.xaml. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Brush.Window" Color="#171A1F" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="#21252C" />
+    <SolidColorBrush x:Key="Brush.SurfaceHover" Color="#2C323B" />
+    <SolidColorBrush x:Key="Brush.Border" Color="#3A414C" />
+    <SolidColorBrush x:Key="Brush.Text" Color="#E8ECF2" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#A6AFBC" />
+    <SolidColorBrush x:Key="Brush.Accent" Color="#5AA2F5" />
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="#7DB7F8" />
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#0B1520" />
+    <SolidColorBrush x:Key="Brush.Success" Color="#5CC98A" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="#F0B44C" />
+    <SolidColorBrush x:Key="Brush.WarningSurface" Color="#3A2F1A" />
+    <SolidColorBrush x:Key="Brush.Danger" Color="#F2857D" />
+</ResourceDictionary>

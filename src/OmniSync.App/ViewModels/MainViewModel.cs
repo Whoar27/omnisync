@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using OmniSync.Core.Setup;
+using OmniSync.App.Themes;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Auth;
 using OmniSync.Infrastructure.Data;
@@ -84,11 +85,14 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     private FileBrowser? _browser;
 
+    /// <summary>Solo para las capturas, que no tienen nada sincronizado de verdad.</summary>
+    internal Func<string, bool?>? SampleState { get; set; }
+
     public FileBrowser Browser => _browser ??= new FileBrowser((root, path, size, modified) =>
         service?.Config.Folders.FirstOrDefault(f => string.Equals(f.LocalPath, root, StringComparison.OrdinalIgnoreCase))
             is { } folder
             ? service.IsSynced(folder.Id, path, size, modified)
-            : null);
+            : SampleState?.Invoke(path));
 
     public string StorageText
     {
@@ -128,6 +132,18 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             }
 
             Raise(nameof(StartWithWindows));
+        }
+    }
+
+    /// <summary>Posición en la lista: según Windows, claro, oscuro.</summary>
+    public int ThemeIndex
+    {
+        get => (int)(service?.Config.Theme ?? AppTheme.System);
+        set
+        {
+            var theme = (AppTheme)value;
+            ThemeManager.Apply(theme);
+            _ = service?.SetThemeAsync(theme); // Se guarda cuando termine lo que esté sincronizando.
         }
     }
 

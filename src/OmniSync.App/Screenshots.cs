@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using OmniSync.App.Themes;
 using OmniSync.App.ViewModels;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Data;
@@ -72,6 +73,31 @@ internal static class Screenshots
         {
             model.Section = section;
             Capture($"6-{(int)section}-{section}");
+        }
+
+        // Dentro de una carpeta de ejemplo, para ver la columna de estado.
+        var sample = Directory.CreateTempSubdirectory("omnisync-capturas-");
+        try
+        {
+            sample.CreateSubdirectory("2026");
+            File.WriteAllText(Path.Combine(sample.FullName, "presupuesto.xlsx"), "ejemplo");
+            File.WriteAllText(Path.Combine(sample.FullName, "notas nuevas.txt"), "ejemplo");
+            model.SampleState = path => !path.StartsWith("notas", StringComparison.Ordinal);
+            model.Section = Section.Files;
+            model.Browser.SetRoots([("Documentos", sample.FullName)]);
+            model.Browser.Open(model.Browser.Entries[0]);
+            Capture("8-Archivos-dentro");
+        }
+        finally
+        {
+            sample.Delete(recursive: true);
+        }
+
+        ThemeManager.Apply(AppTheme.Dark);
+        foreach (var section in Enum.GetValues<Section>())
+        {
+            model.Section = section;
+            Capture($"7-{(int)section}-{section}-oscuro");
         }
     }
 

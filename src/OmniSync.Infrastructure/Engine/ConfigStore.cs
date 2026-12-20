@@ -7,8 +7,17 @@ namespace OmniSync.Infrastructure.Engine;
 /// <param name="Name">Nombre en la nube, dentro de la carpeta de la persona.</param>
 public sealed record SyncFolder(string Id, string Name, string LocalPath, string CloudId);
 
+public enum AppTheme
+{
+    System,
+    Light,
+    Dark,
+}
+
 public sealed record AppConfig
 {
+    public AppTheme Theme { get; init; }
+
     /// <summary>Cuenta de Microsoft a la que pertenecen las carpetas configuradas.</summary>
     public string? Account { get; init; }
 

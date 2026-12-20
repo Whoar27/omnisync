@@ -1,4 +1,7 @@
-<UserControl x:Class="OmniSync.App.Views.SettingsView" xmlns:views="clr-namespace:OmniSync.App.Views" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="OmniSync.App.Views.SettingsView" xmlns:app="clr-namespace:OmniSync.App" xmlns:views="clr-namespace:OmniSync.App.Views" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <app:IndexConverter x:Key="Index" />
+    </UserControl.Resources>
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Style="{StaticResource Footer}">
             <DockPanel LastChildFill="False">
@@ -24,6 +27,18 @@
                         <CheckBox IsChecked="{Binding StartWithWindows}" Content="Abrir OmniSync al iniciar Windows" />
                         <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0"
                                    Text="Arranca oculto, junto al reloj, y sincroniza en segundo plano." />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Style="{StaticResource SectionTitle}" Text="Apariencia" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Content="Como Windows" GroupName="Theme" Margin="0,0,20,0"
+                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=0}" />
+                        <RadioButton Content="Claro" GroupName="Theme" Margin="0,0,20,0"
+                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=1}" />
+                        <RadioButton Content="Oscuro" GroupName="Theme"
+                                     IsChecked="{Binding ThemeIndex, Converter={StaticResource Index}, ConverterParameter=2}" />
                     </StackPanel>
                 </Border>
 

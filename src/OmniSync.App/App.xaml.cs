@@ -39,7 +39,8 @@ public partial class App : Application, IDisposable
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnStartup(e);
-        ThemeManager.ApplyLight(Resources);
+        ThemeManager.Start(this);
+        ThemeManager.Apply(AppTheme.System);
 
 #if DEBUG
         if (e.Args is ["--capturas", var target])
@@ -73,6 +74,7 @@ public partial class App : Application, IDisposable
             return;
         }
 
+        ThemeManager.Apply(_service!.Config.Theme);
         var window = new MainWindow(_model);
         window.Closing += OnWindowClosing;
         MainWindow = window;

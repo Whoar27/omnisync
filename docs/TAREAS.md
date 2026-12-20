@@ -12,7 +12,6 @@ Ninguna.
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
 - [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede
       coincidir con la carpeta de datos `%LOCALAPPDATA%\OmniSync`, o desinstalar borraría la base.
-- [ ] Modo oscuro y modo automático según Windows (después de completar la interfaz en claro).
 
 ## Terminadas
 - [x] Instalar el SDK de .NET 10 y Visual Studio Community.
@@ -35,6 +34,7 @@ Ninguna.
 - [x] Una subida grande interrumpida continúa donde iba, si el archivo no cambió.
 - [x] Porcentaje en archivos grandes y abrir un archivo desde la actividad.
 - [x] Estado de sincronización de cada archivo en la sección Archivos.
+- [x] Modo oscuro y automático según Windows, elegible en Configuración.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

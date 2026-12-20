@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using OmniSync.Core.Setup;
 using OmniSync.Core.Sync;
 using OmniSync.Infrastructure.Auth;
 using OmniSync.Infrastructure.Data;
@@ -24,7 +25,6 @@ public enum Section
     Home,
     Folders,
     Files,
-    Activity,
     Trash,
     Settings,
 }
@@ -35,6 +35,8 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     private CancellationTokenSource _sync = new();
     private bool _syncing;
     private bool _again;
+    private DateTime _storageChecked;
+    private static readonly TimeSpan StorageEvery = TimeSpan.FromMinutes(5);
     private Screen _step;
     private string _accountName = "";
     private string _person = "";
@@ -42,8 +44,6 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     private string _busy = "";
 
     public event PropertyChangedEventHandler? PropertyChanged;
-
-    private const int RecentShown = 5;
 
     private Section _section;
     private string _storage = "";
@@ -90,6 +90,21 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         set => Set(ref _storage, value);
     }
 
+    public double StoragePercent { get; private set; }
+
+    public StorageLevel StorageLevel => StorageRules.Level(StoragePercent);
+
+    public Visibility StorageVisibility => StorageText.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    public void ShowStorage(long used, long total)
+    {
+        StoragePercent = StorageRules.Percent(used, total);
+        StorageText = $"{Sizes.Text(used)} de {Sizes.Text(total)} ({StoragePercent:0} %)";
+        Raise(nameof(StoragePercent));
+        Raise(nameof(StorageLevel));
+        Raise(nameof(StorageVisibility));
+    }
+
     public string PersonText => $"Carpeta en OneDrive: OmniSync/{Person}";
 
     public bool StartWithWindows
@@ -119,8 +134,6 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
     public Visibility CancelVisibility { get; private set; } = Visibility.Collapsed;
 
     public ObservableCollection<FolderRow> Attention { get; } = [];
-
-    public ObservableCollection<ActivityRow> Recent { get; } = [];
 
     public ObservableCollection<ActivityRow> Trash { get; } = [];
 
@@ -281,14 +294,15 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             return;
         }
 
+        _storageChecked = DateTime.UtcNow;
         try
         {
             var (used, total) = await service.GetQuotaAsync(CancellationToken.None);
-            StorageText = $"OneDrive: {Sizes.Text(used)} de {Sizes.Text(total)} usados";
+            ShowStorage(used, total);
         }
         catch (Exception error) when (error is CloudException or OperationCanceledException)
         {
-            StorageText = ""; // Es solo informativo.
+            // Es solo informativo: se deja el último dato conocido.
         }
     }
 
@@ -337,6 +351,11 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
                 await service.SyncAllAsync(_sync.Token);
             }
             while (_again && !Paused);
+
+            if (DateTime.UtcNow - _storageChecked > StorageEvery)
+            {
+                await LoadStorageAsync();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -430,12 +449,6 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
         foreach (var entry in entries)
         {
             Activity.Add(new ActivityRow(entry));
-        }
-
-        Recent.Clear();
-        foreach (var row in Activity.Take(RecentShown))
-        {
-            Recent.Add(row);
         }
 
         Trash.Clear();

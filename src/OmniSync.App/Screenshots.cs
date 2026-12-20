@@ -66,7 +66,7 @@ internal static class Screenshots
         }
 
         model.Step = Screen.Status;
-        model.StorageText = "OneDrive: 12,4 GB de 1 TB usados";
+        model.ShowStorage(3_900_000_000, 5_368_709_120);
         model.Browser.SetRoots([("Documentos", @"C:\Users\homero\Documentos"), ("Videos", @"C:\Users\homero\Videos")]);
         foreach (var section in Enum.GetValues<Section>())
         {

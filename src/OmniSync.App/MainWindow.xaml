@@ -18,8 +18,7 @@
                 Visibility="{Binding Step, Converter={StaticResource Is}, ConverterParameter=Status}">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="OmniSync" FontSize="18" FontWeight="SemiBold" Margin="20,20,0,18" />
-                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Muted}" Margin="20,12" FontSize="11"
-                           Text="{Binding StorageText}" />
+                <views:StorageBar DockPanel.Dock="Bottom" Margin="20,12,16,14" />
                 <StackPanel IsEnabled="{Binding Idle}">
                     <RadioButton Style="{StaticResource NavItem}" Content="Estado" Tag="&#xE80F;" GroupName="Nav"
                                  CommandParameter="Home" Click="OnSection"
@@ -30,9 +29,6 @@
                     <RadioButton Style="{StaticResource NavItem}" Content="Archivos" Tag="&#xE8A5;" GroupName="Nav"
                                  CommandParameter="Files" Click="OnSection"
                                  IsChecked="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Files, Mode=OneWay}" />
-                    <RadioButton Style="{StaticResource NavItem}" Content="Actividad" Tag="&#xE81C;" GroupName="Nav"
-                                 CommandParameter="Activity" Click="OnSection"
-                                 IsChecked="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Activity, Mode=OneWay}" />
                     <RadioButton Style="{StaticResource NavItem}" Content="Papelera" Tag="&#xE74D;" GroupName="Nav"
                                  CommandParameter="Trash" Click="OnSection"
                                  IsChecked="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Trash, Mode=OneWay}" />
@@ -54,7 +50,6 @@
                 <views:HomeView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Home}" />
                 <views:FoldersView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Folders}" />
                 <views:FilesView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Files}" />
-                <views:ActivityView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Activity}" />
                 <views:TrashView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Trash}" />
                 <views:SettingsView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Settings}" />
             </Grid>

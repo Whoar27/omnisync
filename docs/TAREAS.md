@@ -14,7 +14,8 @@ Ninguna.
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
 - [ ] Porcentaje de avance en archivos grandes y abrir un archivo desde la actividad.
 - [ ] Estado de sincronización de cada archivo en la sección Archivos.
-- [ ] Instalador y actualizaciones con Velopack.
+- [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede
+      coincidir con la carpeta de datos `%LOCALAPPDATA%\OmniSync`, o desinstalar borraría la base.
 - [ ] Modo oscuro y modo automático según Windows (después de completar la interfaz en claro).
 
 ## Terminadas
@@ -32,6 +33,8 @@ Ninguna.
 - [x] Secciones con barra lateral: Estado, Carpetas, Archivos, Actividad, Papelera y Configuración.
 - [x] Opción de abrir al iniciar Windows (falta comprobarla reiniciando).
 - [x] Vigilancia de las carpetas: sincroniza a los pocos segundos de un cambio.
+- [x] Barra de almacenamiento con aviso desde el 70 % (rojo desde el 90 %).
+- [x] Actividad unida a Estado: eran casi lo mismo.
 - [x] Cliente de Microsoft Graph y subida por fragmentos, probados con la cuenta real en `OmniSync/pruebas`.
 - [x] Ejecutor del plan y recuperación al arrancar, probados con una nube simulada.
 - [x] Umbral de borrado masivo acumulado por ciclo y guardado en la base.

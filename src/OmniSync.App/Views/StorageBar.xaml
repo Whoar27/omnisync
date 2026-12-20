@@ -1,0 +1,25 @@
+<UserControl x:Class="OmniSync.App.Views.StorageBar" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Visibility="{Binding StorageVisibility}">
+        <ProgressBar Style="{StaticResource Storage}" Value="{Binding StoragePercent, Mode=OneWay}" Tag="{Binding StorageLevel}" />
+        <DockPanel Margin="0,6,0,0">
+            <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="0,1,6,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding StorageLevel}" Value="Warning">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StorageLevel}" Value="Full">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Style="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Text="{Binding StorageText}" />
+        </DockPanel>
+    </StackPanel>
+</UserControl>

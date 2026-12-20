@@ -201,6 +201,15 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
 
     public string PauseText => Paused ? "Reanudar" : "Pausar";
 
+    public string FlyoutTitle => Person.Length == 0 ? "OmniSync" : $"OmniSync · {Person}";
+
+    /// <summary>Paused, Attention, Busy o Ok: decide el símbolo del panel.</summary>
+    public string Health =>
+        Paused ? "Paused"
+        : Folders.Any(f => f.State is FolderState.Problem or FolderState.NeedsConfirmation) ? "Attention"
+        : Folders.Any(f => f.State == FolderState.Syncing) ? "Busy"
+        : "Ok";
+
     public string Summary
     {
         get
@@ -471,6 +480,8 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             Browser.SetRoots(roots);
         }
         Raise(nameof(Summary));
+        Raise(nameof(Health));
+        Raise(nameof(FlyoutTitle));
         Raise(nameof(Paused));
         Raise(nameof(PauseText));
         Raise(nameof(Current));

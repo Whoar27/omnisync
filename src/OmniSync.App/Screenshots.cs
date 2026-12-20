@@ -49,10 +49,14 @@ internal static class Screenshots
 
         model.ShowTransfer(new Transfer("Documentos", OperationType.Upload, "videos/archivo-prueba.bin", 42, 3, 12));
 
-        var flyout = new TrayFlyout(model, () => { }) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
+        var flyout = new TrayFlyout(model, () => { }, () => { }) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
         flyout.Show();
         flyout.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         Write(flyout, Path.Combine(folder, "5-Bandeja.png"));
+        var menu = flyout.OpenMenu();
+        flyout.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        WriteElement(menu, Path.Combine(folder, "5-Menu.png"));
+        menu.IsOpen = false;
 
         var window = new MainWindow(model) { ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
         window.Show();
@@ -105,7 +109,11 @@ internal static class Screenshots
 
     private static void Write(Window window, string path)
     {
-        var client = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
+        WriteElement((FrameworkElement)VisualTreeHelper.GetChild(window, 0), path);
+    }
+
+    private static void WriteElement(FrameworkElement client, string path)
+    {
         var image = new RenderTargetBitmap((int)client.ActualWidth, (int)client.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         image.Render(client);
         var encoder = new PngBitmapEncoder();

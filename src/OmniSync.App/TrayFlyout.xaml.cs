@@ -12,13 +12,15 @@ public partial class TrayFlyout : Window
 
     private readonly MainViewModel _model;
     private readonly Action _openMain;
+    private readonly Action _quit;
     private long _hiddenAt = long.MinValue / 2;
 
-    public TrayFlyout(MainViewModel model, Action openMain)
+    public TrayFlyout(MainViewModel model, Action openMain, Action quit)
     {
         InitializeComponent();
         DataContext = _model = model;
         _openMain = openMain;
+        _quit = quit;
         Deactivated += (_, _) => HideFlyout();
         KeyDown += (_, e) =>
         {
@@ -73,6 +75,33 @@ public partial class TrayFlyout : Window
         HideFlyout();
         _openMain();
     }
+
+    private void OnGear(object sender, RoutedEventArgs e) => OpenMenu();
+
+    /// <summary>El menú del engranaje.</summary>
+    internal System.Windows.Controls.ContextMenu OpenMenu()
+    {
+        PauseItem.Header = _model.Paused ? "Reanudar sincronización" : "Pausar sincronización";
+        PauseItem.Tag = _model.Paused ? "\uE768" : "\uE769";
+        Menu.PlacementTarget = Gear;
+        Menu.IsOpen = true;
+        return Menu;
+    }
+
+    private void OnSettings(object sender, RoutedEventArgs e)
+    {
+        HideFlyout();
+        _model.Section = Section.Settings;
+        _openMain();
+    }
+
+    private void OnWeb(object sender, RoutedEventArgs e)
+    {
+        HideFlyout();
+        Shell.Open("https://onedrive.live.com/");
+    }
+
+    private void OnQuit(object sender, RoutedEventArgs e) => _quit();
 
     private async void OnSync(object sender, RoutedEventArgs e) => await _model.SyncAsync();
 

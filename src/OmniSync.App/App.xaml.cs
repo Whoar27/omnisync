@@ -83,7 +83,7 @@ public partial class App : Application, IDisposable
         _showWait = ThreadPool.RegisterWaitForSingleObject(
             _show, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
 
-        _flyout = new TrayFlyout(_model, ShowWindow);
+        _flyout = new TrayFlyout(_model, ShowWindow, Quit);
         _watcher = new FolderWatcher(Quiet, () => Dispatcher.BeginInvoke(async () => await _model.SyncAsync()));
         _service!.Changed += (_, _) => Dispatcher.BeginInvoke(QueueRefresh);
         var timer = new DispatcherTimer { Interval = Interval };

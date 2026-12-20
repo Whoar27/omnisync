@@ -74,3 +74,34 @@ public sealed class FolderRow(FolderStatus status)
         }
     }
 }
+
+/// <summary>Una carpeta compartida a la que la persona tiene acceso, lista para mostrar.</summary>
+public sealed class SharedRow(SyncService.SharedInfo info)
+{
+    public string Name { get; } = info.Name;
+
+    public bool IsOwner { get; } = info.IsOwner;
+
+    public bool SyncedHere { get; } = info.SyncedHere;
+
+    public IReadOnlyList<string> Members { get; } = info.Members;
+
+    public string Summary { get; } = (info.IsOwner ? "La creaste tú" : "De " + info.Owner)
+        + (info.Members.Count == 0 ? ". Todavía no la compartes con nadie." : ". Con " + string.Join(", ", info.Members) + ".");
+
+    public string StateText { get; } = info.SyncedHere ? "Se sincroniza en este equipo." : "No se sincroniza en este equipo.";
+
+    public bool CanJoin => !SyncedHere;
+
+    public bool CanStop => SyncedHere;
+
+    public bool CanLeave => !IsOwner;
+}
+
+/// <summary>Una persona que se puede marcar para compartir con ella.</summary>
+public sealed class PersonChoice(string name, bool selected)
+{
+    public string Name { get; } = name;
+
+    public bool Selected { get; set; } = selected;
+}

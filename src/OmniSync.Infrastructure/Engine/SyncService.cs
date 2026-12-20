@@ -867,7 +867,13 @@ public sealed class SyncService(
         }
 
         var person = Config.PersonFolderId ?? throw new CloudException("Falta elegir la persona.");
-        return (await cloud.FindChildAsync(person, item.Folder, token))?.Id
+        if (await cloud.FindChildAsync(person, item.Folder, token) is { } own)
+        {
+            return own.Id;
+        }
+
+        var shared = await SharedRootAsync(token);
+        return (await cloud.FindChildAsync(shared, item.Folder, token))?.Id
             ?? throw new CloudException($"La carpeta «{item.Folder}» ya no está en la nube.");
     }
 
@@ -1080,8 +1086,13 @@ public sealed class SyncService(
     public async Task<IReadOnlyList<string>> ListPeopleAsync(CancellationToken cancellationToken)
     {
         var root = await folders.EnsureAppFolderAsync(cancellationToken);
-        return (await folders.ListFoldersAsync(root, cancellationToken)).Select(f => f.Name).Order().ToList();
+        return (await folders.ListFoldersAsync(root, cancellationToken)).Select(f => f.Name).Where(IsPersonName).Order().ToList();
     }
+
+    /// <summary>Lo que no es una persona: el espacio común y lo interno.</summary>
+    private static bool IsPersonName(string name) =>
+        !string.Equals(name, SharedFolder.RootName, StringComparison.OrdinalIgnoreCase)
+        && !name.StartsWith(FolderRules.Reserved, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>El candado de cada persona: vive en su carpeta, junto a las que sincroniza, y nunca se sincroniza.</summary>
     public const string AccessFile = ".omnisync-acceso";
@@ -1135,6 +1146,11 @@ public sealed class SyncService(
     {
         ArgumentNullException.ThrowIfNull(password);
         var clean = FolderRules.CleanName(name) ?? throw new ArgumentException("Ese nombre no es válido.", nameof(name));
+        if (!IsPersonName(clean))
+        {
+            throw new ArgumentException("Ese nombre está reservado.", nameof(name));
+        }
+
         if (Config.Folders.Count > 0 && !string.Equals(clean, Config.Person, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Quita las carpetas antes de cambiar de persona.");
@@ -1267,6 +1283,232 @@ public sealed class SyncService(
         Save(Config with { Folders = [.. Config.Folders, folder] });
     }, cancellationToken);
 
+    // ---- Carpetas compartidas entre personas de la misma cuenta ----
+
+    /// <summary>Lo que una persona ve de una carpeta compartida.</summary>
+    public sealed record SharedInfo(string Name, string Owner, IReadOnlyList<string> Members, bool IsOwner, bool SyncedHere);
+
+    /// <summary>Dentro del espacio común: un archivo por carpeta compartida con quién tiene acceso.</summary>
+    public const string MembersFolder = ".omnisync-miembros";
+
+    private string? _sharedRoot;
+
+    private async Task<string> SharedRootAsync(CancellationToken cancellationToken) =>
+        _sharedRoot ??= (await folders.EnsureFolderAsync(
+            await folders.EnsureAppFolderAsync(cancellationToken), SharedFolder.RootName, cancellationToken)).Id;
+
+    /// <summary>
+    /// Null solo si no hay archivo de miembros. Si está pero no se puede leer, falla: nunca se toma por
+    /// «sin permisos» ni se sobrescribe.
+    /// </summary>
+    private async Task<(SharedFolder Shared, RemoteNode Node)?> ReadMembersAsync(string name, CancellationToken cancellationToken)
+    {
+        var root = await SharedRootAsync(cancellationToken);
+        var directory = await cloud.FindChildAsync(root, MembersFolder, cancellationToken);
+        var node = directory is null ? null : await cloud.FindChildAsync(directory.Id, name + ".json", cancellationToken);
+        if (node is null)
+        {
+            return null;
+        }
+
+        const string Unreadable = "No se pudo leer quién tiene acceso a esa carpeta compartida. No se ha cambiado nada.";
+        if (node.Kind != ItemKind.File || node.Content is not { Size: > 0 and <= 65536 })
+        {
+            throw new CloudException(Unreadable);
+        }
+
+        using var memory = new MemoryStream();
+        await cloud.DownloadAsync(node.Id, memory, cancellationToken);
+        var read = SharedFolder.Parse(System.Text.Encoding.UTF8.GetString(memory.ToArray())) ?? throw new CloudException(Unreadable);
+        return (read, node);
+    }
+
+    private async Task WriteMembersAsync(string name, SharedFolder shared, string? eTag, CancellationToken cancellationToken)
+    {
+        var root = await SharedRootAsync(cancellationToken);
+        var directory = await folders.EnsureFolderAsync(root, MembersFolder, cancellationToken);
+        using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(shared.ToJson()));
+        await cloud.UploadAsync(directory.Id, name + ".json", content, eTag, null, cancellationToken);
+    }
+
+    private string RequirePerson() => Config.Person ?? throw new InvalidOperationException("Falta elegir la persona.");
+
+    /// <summary>Las carpetas compartidas a las que esta persona tiene acceso. Las de archivo dañado no se ven.</summary>
+    public async Task<IReadOnlyList<SharedInfo>> ListSharedAsync(CancellationToken cancellationToken)
+    {
+        var person = RequirePerson();
+        var root = await SharedRootAsync(cancellationToken);
+        var result = new List<SharedInfo>();
+        foreach (var folder in await folders.ListFoldersAsync(root, cancellationToken))
+        {
+            if (folder.Name.StartsWith('.'))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (await ReadMembersAsync(folder.Name, cancellationToken) is { } read && read.Shared.IsMember(person))
+                {
+                    result.Add(new SharedInfo(
+                        folder.Name, read.Shared.Owner, read.Shared.Members, read.Shared.IsOwner(person),
+                        Config.Folders.Any(f => f.Shared && f.CloudId == folder.Id)));
+                }
+            }
+            catch (CloudException)
+            {
+                // Con el archivo dañado, nadie la ve ni la cambia hasta que se arregle.
+            }
+        }
+
+        return [.. result.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private async Task<IReadOnlyList<string>> CheckPeopleAsync(IEnumerable<string> members, CancellationToken cancellationToken)
+    {
+        var chosen = members.ToList();
+        var people = await ListPeopleAsync(cancellationToken);
+        if (chosen.FirstOrDefault(m => !people.Contains(m, StringComparer.OrdinalIgnoreCase)) is { } unknown)
+        {
+            throw new InvalidOperationException($"«{unknown}» no es una persona de esta cuenta.");
+        }
+
+        return chosen;
+    }
+
+    private void CheckNewLocalFolder(string full, string name)
+    {
+        if (CheckFolder(full) is { } problem)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
+        if (!Directory.Exists(full))
+        {
+            throw new InvalidOperationException("La carpeta no existe.");
+        }
+
+        if (Config.Folders.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException($"Ya sincronizas otra carpeta llamada «{name}».");
+        }
+    }
+
+    /// <summary>Crea una carpeta compartida con esta persona como dueña y empieza a sincronizar la carpeta de este equipo.</summary>
+    public Task CreateSharedAsync(string path, string name, IEnumerable<string> members, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        var person = RequirePerson();
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var clean = FolderRules.CleanName(name) ?? throw new ArgumentException("Ese nombre no es válido.", nameof(name));
+        CheckNewLocalFolder(full, clean);
+        var shared = SharedFolder.Create(person, await CheckPeopleAsync(members, cancellationToken));
+
+        if (await ReadMembersAsync(clean, cancellationToken) is not null)
+        {
+            throw new InvalidOperationException($"Ya existe una carpeta compartida llamada «{clean}».");
+        }
+
+        var node = await folders.EnsureFolderAsync(await SharedRootAsync(cancellationToken), clean, cancellationToken);
+        if (await cloud.HasChildrenAsync(node.Id, cancellationToken))
+        {
+            throw new InvalidOperationException($"Ya existe una carpeta compartida llamada «{clean}».");
+        }
+
+        try
+        {
+            await WriteMembersAsync(clean, shared, null, cancellationToken);
+        }
+        catch (CloudException)
+        {
+            // Otra persona la creó a la vez con ese nombre: gana la que ya estaba.
+            throw new InvalidOperationException($"Ya existe una carpeta compartida llamada «{clean}».");
+        }
+
+        Save(Config with { Folders = [.. Config.Folders, new SyncFolder(Guid.NewGuid().ToString("N"), node.Name, full, node.Id, Shared: true)] });
+    }, cancellationToken);
+
+    /// <summary>Empieza a sincronizar en este equipo una carpeta compartida a la que se tiene acceso.</summary>
+    public Task JoinSharedAsync(string path, string name, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        var person = RequirePerson();
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var read = await ReadMembersAsync(name, cancellationToken);
+        if (read is null || !read.Value.Shared.IsMember(person))
+        {
+            throw new InvalidOperationException("No tienes acceso a esa carpeta.");
+        }
+
+        CheckNewLocalFolder(full, name);
+        var node = await cloud.FindChildAsync(await SharedRootAsync(cancellationToken), name, cancellationToken)
+            ?? throw new InvalidOperationException("Esa carpeta compartida ya no existe.");
+        Save(Config with { Folders = [.. Config.Folders, new SyncFolder(Guid.NewGuid().ToString("N"), node.Name, full, node.Id, Shared: true)] });
+    }, cancellationToken);
+
+    /// <summary>Solo la dueña cambia quién tiene acceso. El archivo se sustituye solo si no cambió desde que se leyó.</summary>
+    public Task SetSharedMembersAsync(string name, IEnumerable<string> members, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        var person = RequirePerson();
+        var (shared, node) = await ReadMembersAsync(name, cancellationToken)
+            ?? throw new InvalidOperationException("Esa carpeta compartida no existe.");
+        if (!shared.IsOwner(person))
+        {
+            throw new InvalidOperationException("Solo quien creó la carpeta compartida puede cambiar quién tiene acceso.");
+        }
+
+        await WriteMembersAsync(name, shared.WithMembers(await CheckPeopleAsync(members, cancellationToken)), node.ETag, cancellationToken);
+    }, cancellationToken);
+
+    /// <summary>Una persona con acceso se sale: deja de verla y de sincronizarla. Lo que tiene en su equipo se queda.</summary>
+    public Task LeaveSharedAsync(string name, CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        var person = RequirePerson();
+        var (shared, node) = await ReadMembersAsync(name, cancellationToken)
+            ?? throw new InvalidOperationException("Esa carpeta compartida no existe.");
+        if (shared.IsOwner(person))
+        {
+            throw new InvalidOperationException("Quien creó la carpeta compartida no puede salirse de ella.");
+        }
+
+        if (shared.IsMember(person))
+        {
+            await WriteMembersAsync(name, shared.Without(person), node.ETag, cancellationToken);
+        }
+
+        if (Config.Folders.FirstOrDefault(f => f.Shared && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) is { } folder)
+        {
+            DropFolder(folder);
+        }
+    }, cancellationToken);
+
+    /// <summary>Sin acceso, deja de sincronizarla. Un error de lectura no cuenta como «sin acceso»: simplemente espera.</summary>
+    private async Task<bool> StillMemberAsync(SyncFolder folder, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var read = await ReadMembersAsync(folder.Name, cancellationToken);
+            if (read is { } found && !found.Shared.IsMember(RequirePerson()))
+            {
+                DropFolder(folder);
+                return false;
+            }
+
+            return read is not null; // Sin archivo de miembros no se sincroniza, pero tampoco se quita.
+        }
+        catch (CloudException)
+        {
+            return false;
+        }
+    }
+
+    private void DropFolder(SyncFolder folder)
+    {
+        Save(Config with { Folders = Config.Folders.Where(f => f.Id != folder.Id).ToList() });
+        store.ResetPair(folder.Id);
+        Forget(folder.Id);
+    }
+
     /// <summary>Deja de sincronizar. No borra ningún archivo, ni aquí ni en la nube.</summary>
     public Task RemoveFolderAsync(string id) => LockedAsync(async () =>
     {
@@ -1332,6 +1574,11 @@ public sealed class SyncService(
                 break;
             }
 
+            if (folder.Shared && !await StillMemberAsync(folder, cancellationToken))
+            {
+                continue;
+            }
+
             await SyncAsync(folder, cancellationToken);
         }
 
@@ -1369,10 +1616,21 @@ public sealed class SyncService(
 
         try
         {
-            var trash = await cloud.FindChildAsync(person, TrashRules.CloudFolder, cancellationToken);
             var files = new Dictionary<string, (string Folder, string Path, RemoteNode Node)>();
-            if (trash is { Kind: ItemKind.Folder })
+
+            async Task<bool> CollectAsync(string owner, Func<string, bool> visible)
             {
+                var trash = await cloud.FindChildAsync(owner, TrashRules.CloudFolder, cancellationToken);
+                if (trash is null)
+                {
+                    return true;
+                }
+
+                if (trash.Kind != ItemKind.Folder)
+                {
+                    return false;
+                }
+
                 var nodes = (await cloud.GetChangesAsync(trash.Id, null, cancellationToken)).Changed.ToDictionary(n => n.Id);
                 foreach (var node in nodes.Values.Where(n => n.Kind == ItemKind.File))
                 {
@@ -1384,22 +1642,46 @@ public sealed class SyncService(
                         parent = up.ParentId;
                     }
 
-                    if (parent == trash.Id && names.Count >= 2)
+                    if (parent == trash.Id && names.Count >= 2 && visible(names[0]))
                     {
                         files[node.Id] = (names[0], string.Join('/', names.Skip(1)), node);
                     }
                 }
+
+                return true;
             }
-            else if (trash is not null)
+
+            if (!await CollectAsync(person, _ => true))
             {
                 return;
+            }
+
+            // La papelera de lo compartido: solo lo de las carpetas a las que esta persona tiene acceso.
+            var appRoot = await folders.EnsureAppFolderAsync(cancellationToken);
+            if (await cloud.FindChildAsync(appRoot, SharedFolder.RootName, cancellationToken) is { Kind: ItemKind.Folder } common)
+            {
+                var visibleShared = (await ListSharedAsync(cancellationToken)).Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (!await CollectAsync(common.Id, visibleShared.Contains))
+                {
+                    return;
+                }
             }
 
             var known = Deletions.Where(d => InTrash(d) && CloudId(d) is not null).ToList();
             var knownIds = known.Select(CloudId).ToHashSet();
             var added = new List<ActivityEntry>();
+            var adopted = new Dictionary<long, ActivityEntry>();
             foreach (var (id, (folder, path, node)) in files.Where(f => !knownIds.Contains(f.Key)).OrderBy(f => f.Value.Node.Modified))
             {
+                // Un borrado que este equipo ya anotó (porque llegó de otro equipo como borrado, sin marca de papelera
+                // propia) es el mismo archivo: se marca como lo que es, sin duplicarlo.
+                if (Deletions.FirstOrDefault(d => !InTrash(d) && !d.Path.EndsWith('/') && CloudId(d) == id) is { } same)
+                {
+                    store.SetActivityRemoteId(same.Id, "@" + id);
+                    adopted[same.Id] = same with { RemoteId = "@" + id };
+                    continue;
+                }
+
                 var entry = new ActivityEntry(
                     node.Modified ?? DateTimeOffset.Now, folder, OperationType.RecycleRemote, path, "@" + id, Content: node.Content);
                 added.Add(entry with { Id = store.AddActivity(entry) });
@@ -1409,10 +1691,26 @@ public sealed class SyncService(
             var gone = known.Where(d => !d.Path.EndsWith('/') && !files.ContainsKey(CloudId(d)!)).ToList();
             gone.ForEach(g => store.RemoveActivity(g.Id));
 
-            if (added.Count > 0 || gone.Count > 0)
+            if (added.Count > 0 || gone.Count > 0 || adopted.Count > 0)
             {
                 lock (_statusLock)
                 {
+                    for (var i = 0; i < _deletions.Count; i++)
+                    {
+                        if (adopted.TryGetValue(_deletions[i].Id, out var marked))
+                        {
+                            _deletions[i] = marked;
+                        }
+                    }
+
+                    for (var i = 0; i < _activity.Count; i++)
+                    {
+                        if (adopted.TryGetValue(_activity[i].Id, out var marked))
+                        {
+                            _activity[i] = marked;
+                        }
+                    }
+
                     _deletions.RemoveAll(d => gone.Any(g => g.Id == d.Id));
                     _activity.RemoveAll(d => gone.Any(g => g.Id == d.Id));
                     _deletions.AddRange(added);
@@ -1562,7 +1860,7 @@ public sealed class SyncService(
         try
         {
             var runner = new SyncRunner(
-                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId, Config.PersonFolderId, folder.Name), deviceName,
+                store, cloud, recycleBin, new SyncPairContext(folder.Id, folder.LocalPath, folder.CloudId, folder.Shared ? await SharedRootAsync(cancellationToken) : Config.PersonFolderId, folder.Name), deviceName,
                 Progress, Percent, Planned);
             _approved.Remove(folder.Id, out var approved);
 

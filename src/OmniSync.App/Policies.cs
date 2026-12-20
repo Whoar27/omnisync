@@ -17,6 +17,9 @@ internal static class Policies
         Dónde queda tu información
         Todo se guarda dentro de una carpeta con tu nombre en la cuenta de almacenamiento compartida. Nada fuera de esa carpeta se lee, se cambia ni se borra.
 
+        Carpetas compartidas
+        Puedes compartir una carpeta con otras personas de tu cuenta. Quien la crea decide quién tiene acceso y puede cambiarlo cuando quiera; cada persona con acceso puede sincronizarla, cambiar sus archivos y restaurar lo que se borre. Quien se sale de una carpeta compartida deja de verla, y sus archivos ya descargados se quedan en su equipo.
+
         Cuando borras algo
         El archivo no desaparece al instante: se aparta en una papelera propia de OmniSync, que verás en la vista Papelera, y allí se conserva 30 días. Desde esa vista puedes restaurarlo cuando quieras. Si ya existe un archivo con su nombre, el restaurado recibe «(restaurado)» y el que tenías no se toca.
 
@@ -33,6 +36,9 @@ internal static class Policies
     private const string Privacy = """
         Quién puede ver tus archivos
         Tus archivos viven en la cuenta de almacenamiento compartida de la organización. Quien administra esa cuenta puede ver todas las carpetas que contiene, incluida la tuya.
+
+        Carpetas compartidas
+        Quien tiene acceso a una carpeta compartida la ve entera, con todo lo que contiene y con lo que se borre de ella. Quién tiene acceso lo controla la aplicación, igual que la contraseña: quien administra la cuenta de almacenamiento ve todas las carpetas compartidas, tengas acceso o no.
 
         La contraseña de tu carpeta
         Sirve para que, en un equipo, no pueda elegirse tu nombre sin conocerla. Es un candado de la aplicación, no un cifrado: no impide que el administrador de la cuenta vea tus archivos. De la contraseña solo se guarda una huella, nunca la contraseña en sí.

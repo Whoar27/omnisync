@@ -4,8 +4,9 @@ using System.Text.Json;
 namespace OmniSync.Infrastructure.Engine;
 
 /// <param name="Id">Único por alta: una carpeta que se vuelve a añadir empieza sin historia.</param>
-/// <param name="Name">Nombre en la nube, dentro de la carpeta de la persona.</param>
-public sealed record SyncFolder(string Id, string Name, string LocalPath, string CloudId);
+/// <param name="Name">Nombre en la nube, dentro de la carpeta de la persona (o del espacio común si es compartida).</param>
+/// <param name="Shared">Vive en <c>OmniSync/Compartido</c> y la ven las personas con acceso.</param>
+public sealed record SyncFolder(string Id, string Name, string LocalPath, string CloudId, bool Shared = false);
 
 public enum AppTheme
 {

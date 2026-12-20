@@ -598,6 +598,188 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
         Assert.Equal("nuevo", File.ReadAllText(Path.Combine(root, "a.txt")));
     }
 
+    // ---- Carpetas compartidas entre personas de la misma cuenta ----
+
+    private SyncService Other(string person, string password = "la-clave-de-otra-persona")
+    {
+        var service = new SyncService(
+            new ConfigStore(_temp.Full(person + ".json")), SyncStore.Open(_temp.Full(person + ".db")),
+            _cloud, _cloud, this, new FolderLimits([], []), "PC-" + person, this);
+        service.SetPersonAsync(person, password, default).GetAwaiter().GetResult();
+        return service;
+    }
+
+    private string Local(string name, params (string Path, string Text)[] files)
+    {
+        var root = _temp.Full(name);
+        Directory.CreateDirectory(root);
+        foreach (var (path, text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, path))!);
+            File.WriteAllText(Path.Combine(root, path), text);
+        }
+
+        return root;
+    }
+
+    private RemoteNode SharedRoot() => _cloud.Nodes.Values.Single(n => n.ParentId == FakeCloud.RootId && n.Name == "Compartido");
+
+    [Fact]
+    public async Task A_shared_folder_lives_in_the_common_space_and_only_its_members_see_it()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        using var marge = Other("marge");
+        using var bart = Other("bart");
+
+        await _service.CreateSharedAsync(Local("Familia", ("nota.txt", "hola")), "Familia", ["marge"], default);
+
+        Assert.Equal(["Familia"], (await _service.ListSharedAsync(default)).Select(f => f.Name));
+        var seenByMarge = Assert.Single(await marge.ListSharedAsync(default));
+        Assert.Equal(("Familia", "homero", false, false), (seenByMarge.Name, seenByMarge.Owner, seenByMarge.IsOwner, seenByMarge.SyncedHere));
+        Assert.Empty(await bart.ListSharedAsync(default));
+        Assert.Contains(await _service.ListSharedAsync(default), f => f.IsOwner && f.SyncedHere);
+        Assert.Single(_cloud.Nodes.Values, n => n.ParentId == SharedRoot().Id && n.Name == "Familia");
+    }
+
+    [Fact]
+    public async Task A_member_joins_and_receives_the_files_and_the_changes_go_both_ways()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        using var marge = Other("marge");
+        var homeroRoot = Local("Familia", ("nota.txt", "hola"));
+        await _service.CreateSharedAsync(homeroRoot, "Familia", ["marge"], default);
+        await _service.SyncAllAsync(default);
+
+        var margeRoot = Local("FamiliaMarge");
+        await marge.JoinSharedAsync(margeRoot, "Familia", default);
+        await marge.SyncAllAsync(default);
+        Assert.Equal("hola", File.ReadAllText(Path.Combine(margeRoot, "nota.txt")));
+
+        File.WriteAllText(Path.Combine(margeRoot, "de-marge.txt"), "de marge");
+        await marge.SyncAllAsync(default);
+        await _service.SyncAllAsync(default);
+        Assert.Equal("de marge", File.ReadAllText(Path.Combine(homeroRoot, "de-marge.txt")));
+    }
+
+    [Fact]
+    public async Task Somebody_who_is_not_a_member_cannot_join()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        using var bart = Other("bart");
+        await _service.CreateSharedAsync(Local("Familia"), "Familia", [], default);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => bart.JoinSharedAsync(Local("Intruso"), "Familia", default));
+
+        Assert.Empty(bart.Config.Folders);
+    }
+
+    [Fact]
+    public async Task A_name_that_already_exists_is_not_taken_over_when_creating()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        using var marge = Other("marge");
+        await marge.CreateSharedAsync(Local("Familia", ("a.txt", "de marge")), "Familia", [], default);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CreateSharedAsync(Local("Otra"), "Familia", [], default));
+
+        Assert.Empty(_service.Config.Folders);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_changes_who_has_access_and_a_removed_member_stops_syncing_but_keeps_the_files()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        using var marge = Other("marge");
+        await _service.CreateSharedAsync(Local("Familia", ("nota.txt", "hola")), "Familia", ["marge"], default);
+        await _service.SyncAllAsync(default);
+        var margeRoot = Local("FamiliaMarge");
+        await marge.JoinSharedAsync(margeRoot, "Familia", default);
+        await marge.SyncAllAsync(default);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => marge.SetSharedMembersAsync("Familia", ["marge", "bart"], default));
+        await _service.SetSharedMembersAsync("Familia", [], default);
+        await marge.SyncAllAsync(default);
+
+        Assert.Empty(marge.Config.Folders);
+        Assert.Empty(await marge.ListSharedAsync(default));
+        Assert.Equal("hola", File.ReadAllText(Path.Combine(margeRoot, "nota.txt"))); // Lo que ya tenía en su equipo no se borra.
+        Assert.Single(_service.Config.Folders);
+    }
+
+    [Fact]
+    public async Task A_member_can_leave_but_the_owner_cannot()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        using var marge = Other("marge");
+        await _service.CreateSharedAsync(Local("Familia"), "Familia", ["marge"], default);
+        await marge.JoinSharedAsync(Local("FamiliaMarge"), "Familia", default);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.LeaveSharedAsync("Familia", default));
+        await marge.LeaveSharedAsync("Familia", default);
+
+        Assert.Empty(marge.Config.Folders);
+        Assert.Empty(await marge.ListSharedAsync(default));
+        Assert.Single(await _service.ListSharedAsync(default));
+        Assert.Empty((await _service.ListSharedAsync(default))[0].Members);
+    }
+
+    [Fact]
+    public async Task A_damaged_members_file_is_never_overwritten()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        await _service.CreateSharedAsync(Local("Familia"), "Familia", [], default);
+        var file = _cloud.Nodes.Values.Single(n => n.Name == "Familia.json");
+        _cloud.Change(file.Id, "esto no es un archivo válido"u8.ToArray());
+
+        await Assert.ThrowsAsync<CloudException>(() => _service.SetSharedMembersAsync("Familia", ["marge"], default));
+
+        Assert.Equal("esto no es un archivo válido", System.Text.Encoding.UTF8.GetString(_cloud.Contents[file.Id]));
+        using var marge = Other("marge");
+        Assert.Empty(await marge.ListSharedAsync(default)); // Con un archivo dañado nadie lo ve.
+    }
+
+    [Fact]
+    public async Task What_is_deleted_in_a_shared_folder_waits_in_its_trash_and_every_member_can_restore_it()
+    {
+        await _service.SetPersonAsync("homero", Password, default);
+        using var marge = Other("marge");
+        // Con varios archivos, que se borre uno no llega al límite que pide confirmación.
+        var homeroRoot = Local("Familia", ("nota.txt", "hola"), ("a.txt", "1"), ("b.txt", "2"), ("c.txt", "3"), ("d.txt", "4"), ("e.txt", "5"));
+        await _service.CreateSharedAsync(homeroRoot, "Familia", ["marge"], default);
+        await _service.SyncAllAsync(default);
+        var margeRoot = Local("FamiliaMarge");
+        await marge.JoinSharedAsync(margeRoot, "Familia", default);
+        await marge.SyncAllAsync(default);
+
+        File.Delete(Path.Combine(homeroRoot, "nota.txt"));
+        await _service.SyncAllAsync(default);
+        Assert.False(_cloud.InBin(Id(_service.Deletions.Single())));
+        Assert.Equal(SharedRoot().Id, _cloud.Nodes.Values.Single(n => n.Name == ".omnisync-papelera").ParentId);
+
+        await marge.SyncAllAsync(default);
+        await marge.RefreshTrashAsync(default);
+        var seen = Assert.Single(marge.Deletions);
+        Assert.Equal(("Familia", "nota.txt"), (seen.Folder, seen.Path));
+
+        var restored = await marge.RestoreAsync(seen, default);
+        Assert.True(restored.Failed == 0, restored.FirstFailure);
+        Assert.Null(restored.NewName);
+        await marge.SyncAllAsync(default);
+        await _service.SyncAllAsync(default);
+        Assert.Equal("hola", File.ReadAllText(Path.Combine(margeRoot, "nota.txt")));
+        Assert.Equal("hola", File.ReadAllText(Path.Combine(homeroRoot, "nota.txt")));
+    }
+
+    [Fact]
+    public async Task Nobody_can_be_called_like_the_common_space_and_it_is_not_listed_as_a_person()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SetPersonAsync("Compartido", Password, default));
+        await _service.SetPersonAsync("homero", Password, default);
+        await _service.CreateSharedAsync(Local("Familia"), "Familia", [], default);
+
+        Assert.Equal(["homero"], await _service.ListPeopleAsync(default));
+    }
+
     private async Task<string> SyncedAsync(params (string Path, string Text)[] files)
     {
         await AddAsync("Documentos", 3);

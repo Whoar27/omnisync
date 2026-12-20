@@ -26,6 +26,9 @@
                     <RadioButton Style="{StaticResource NavItem}" Content="Carpetas" Tag="&#xE8B7;" GroupName="Nav"
                                  CommandParameter="Folders" Click="OnSection"
                                  IsChecked="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Folders, Mode=OneWay}" />
+                    <RadioButton Style="{StaticResource NavItem}" Content="Compartidos" Tag="&#xE716;" GroupName="Nav"
+                                 CommandParameter="Shared" Click="OnSection"
+                                 IsChecked="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Shared, Mode=OneWay}" />
                     <RadioButton Style="{StaticResource NavItem}" Content="Archivos" Tag="&#xE8A5;" GroupName="Nav"
                                  CommandParameter="Files" Click="OnSection"
                                  IsChecked="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Files, Mode=OneWay}" />
@@ -49,6 +52,7 @@
             <Grid Visibility="{Binding Step, Converter={StaticResource Is}, ConverterParameter=Status}">
                 <views:HomeView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Home}" />
                 <views:FoldersView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Folders}" />
+                <views:SharedView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Shared}" />
                 <views:FilesView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Files}" />
                 <views:TrashView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Trash}" />
                 <views:SettingsView Visibility="{Binding Section, Converter={StaticResource Is}, ConverterParameter=Settings}" />

@@ -27,6 +27,7 @@ public enum Section
 {
     Home,
     Folders,
+    Shared,
     Files,
     Trash,
     Settings,
@@ -78,6 +79,10 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             if (value == Section.Files)
             {
                 Browser.Reload();
+            }
+            else if (value == Section.Shared)
+            {
+                _ = LoadSharedAsync();
             }
             else if (value == Section.Settings)
             {
@@ -680,6 +685,74 @@ public sealed class MainViewModel(SyncService? service, MicrosoftAccount? accoun
             // Es solo informativo: se deja el último dato conocido.
         }
     }
+
+    // ---- Compartidos ----
+
+    public ObservableCollection<SharedRow> SharedItems { get; } = [];
+
+    public bool NoShared => SharedItems.Count == 0;
+
+    public string? CheckFolder(string path) => service!.CheckFolder(path);
+
+    public async Task LoadSharedAsync()
+    {
+        if (service is null || Step != Screen.Status)
+        {
+            return;
+        }
+
+        try
+        {
+            var items = await service.ListSharedAsync(CancellationToken.None);
+            SharedItems.Clear();
+            foreach (var item in items)
+            {
+                SharedItems.Add(new SharedRow(item));
+            }
+
+            Raise(nameof(NoShared));
+        }
+        catch (Exception error) when (error is CloudException or InvalidOperationException or OperationCanceledException
+            or System.Net.Http.HttpRequestException)
+        {
+            Error = error.Message;
+        }
+    }
+
+    /// <summary>Las demás personas de la cuenta, para elegir con quién compartir.</summary>
+    public async Task<IReadOnlyList<string>> OtherPeopleAsync()
+    {
+        var people = await service!.ListPeopleAsync(CancellationToken.None);
+        return [.. people.Where(p => !string.Equals(p, service.Config.Person, StringComparison.OrdinalIgnoreCase))];
+    }
+
+    private async Task SharedActionAsync(string busy, Func<Task> action)
+    {
+        await RunAsync(busy, action);
+        await LoadSharedAsync();
+        Refresh();
+        _ = SyncAsync();
+    }
+
+    public Task CreateSharedAsync(string path, string name, IEnumerable<string> members) =>
+        SharedActionAsync("Creando la carpeta compartida…", () => service!.CreateSharedAsync(path, name, members, CancellationToken.None));
+
+    public Task JoinSharedAsync(string path, string name) =>
+        SharedActionAsync("Preparando la carpeta…", () => service!.JoinSharedAsync(path, name, CancellationToken.None));
+
+    public Task SetSharedMembersAsync(string name, IEnumerable<string> members) =>
+        SharedActionAsync("Guardando quién tiene acceso…", () => service!.SetSharedMembersAsync(name, members, CancellationToken.None));
+
+    public Task LeaveSharedAsync(string name) =>
+        SharedActionAsync("Saliendo de la carpeta…", () => service!.LeaveSharedAsync(name, CancellationToken.None));
+
+    public Task StopSharedAsync(string name) => SharedActionAsync("Quitando la carpeta…", async () =>
+    {
+        if (service!.Config.Folders.FirstOrDefault(f => f.Shared && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) is { } folder)
+        {
+            await service.RemoveFolderAsync(folder.Id);
+        }
+    });
 
     public void AddChoice(string path)
     {

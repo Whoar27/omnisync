@@ -79,16 +79,21 @@ internal sealed class FakeCloud : ICloudDrive, ICloudFolders
     public bool ExpireCursor { get; set; }
 
     private readonly Dictionary<string, HashSet<string>> _listed = [];
+    private readonly Dictionary<string, HashSet<string>> _byCursor = [];
 
     public Task<RemoteChanges> GetChangesAsync(string rootId, string? cursor, CancellationToken cancellationToken)
     {
         var inside = Nodes.Values.Where(n => IsUnder(n, rootId)).ToList();
         var ids = inside.Select(n => n.Id).ToHashSet();
-        var removed = _listed.TryGetValue(rootId, out var before) ? before.Except(ids).ToList() : [];
+        // Cada equipo avanza con su propio cursor: lo que uno ve no se lo quita al otro.
+        var removed = (cursor is not null && _byCursor.TryGetValue(cursor, out var seen) ? seen
+            : _listed.TryGetValue(rootId, out var latest) ? latest : null)?.Except(ids).ToList() ?? [];
         _listed[rootId] = ids;
         var reset = ExpireCursor;
         ExpireCursor = false;
-        return Task.FromResult(new RemoteChanges(inside, removed, "c" + ++_next, reset));
+        var next = "c" + ++_next;
+        _byCursor[next] = ids;
+        return Task.FromResult(new RemoteChanges(inside, removed, next, reset));
     }
 
     private bool IsUnder(RemoteNode node, string rootId) =>

@@ -11,7 +11,7 @@ Ninguna.
 - [x] Papelera propia en la nube (decisión 34), «borrar definitivamente», caducidad a 30 días y políticas en Configuración.
 - [x] La lista de la Papelera sale de la nube y se ve igual en todos los equipos de la persona.
 - [x] Opción `--perfil` para abrir dos instancias de prueba con datos separados.
-- [ ] Carpetas compartidas entre personas de la misma cuenta (decisión 36).
+- [x] Carpetas compartidas entre personas de la misma cuenta (decisión 36).
 - [ ] Prueba en un segundo PC con Windows (idealmente limpio) antes de entregar.
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
 - [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede

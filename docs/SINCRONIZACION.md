@@ -88,6 +88,7 @@ no debe causar daño.
 | Restaurar y la copia sigue en la Papelera de Windows | Se copia de ahí si es idéntica; no se descarga |
 | Vaciar la Papelera con algo ya restaurado por otro lado | No se borra: solo sale de la lista |
 | Vaciar la Papelera y la copia del equipo no coincide | La copia se queda en la Papelera de Windows |
+| Otro equipo borró algo | Aparece en la Papelera de este equipo al releer la nube; un fallo al leer deja la lista como estaba |
 | Borrar dos archivos con el mismo nombre | Los dos se conservan en la papelera (el segundo lleva «borrado» y la fecha) |
 | Restaurar con el nombre ocupado, aquí o en la nube | Se mueve con «nombre (restaurado)»; el actual no se toca |
 | Borrar definitivamente | El archivo pasa a la papelera de OneDrive; si ya no está en la papelera propia, no se toca |

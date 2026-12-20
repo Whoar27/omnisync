@@ -77,6 +77,15 @@ public static class TrashRules
         return attempt == 1 ? $"{stem} (borrado {stamp}){extension}" : $"{stem} (borrado {stamp}-{attempt}){extension}";
     }
 
+    /// <summary>El nombre que tenía antes de entrar en la papelera (quita el «(borrado …)» que se añade al repetirse).</summary>
+    public static string OriginalName(string stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+
+        return System.Text.RegularExpressions.Regex.Replace(
+            stored, @" \(borrado \d{8}-\d{6}(-\d+)?\)", "", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+    }
+
     /// <summary>El primer "nombre (restaurado)", "nombre (restaurado 2)"… que no esté ocupado.</summary>
     public static string FreeName(string name, bool isFolder, Func<string, bool> taken)
     {

@@ -312,6 +312,10 @@ internal static class LiveSync
             File.Delete(pc3.Full("sub/x.txt"));
             await Sync(pc3);
             var again = await Walk(person.Id, ".omnisync-papelera", "Docs", "sub", "x.txt");
+            var trashRoot = await Walk(person.Id, ".omnisync-papelera");
+            var listing = (await drive.GetChangesAsync(trashRoot!.Id, null, default)).Changed;
+            Check("Papelera propia: se puede listar desde la nube, con fecha",
+                listing.Any(n => n.Id == again!.Id && n.Modified is not null && n.Content is not null));
             await drive.RecycleAsync(again!.Id, null, default);
             Check("Papelera propia: borrar definitivamente lo pasa a la papelera de OneDrive",
                 await Walk(person.Id, ".omnisync-papelera", "Docs", "sub", "x.txt") is null);

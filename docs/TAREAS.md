@@ -9,7 +9,7 @@ Ninguna.
 ## Pendientes
 
 - [x] Papelera propia en la nube (decisión 34), «borrar definitivamente», caducidad a 30 días y políticas en Configuración.
-- [ ] Que la lista de la Papelera salga de la nube y se vea igual en todos los equipos de la persona (hoy es de cada equipo).
+- [x] La lista de la Papelera sale de la nube y se ve igual en todos los equipos de la persona.
 - [ ] Prueba de carpeta compartida entre dos cuentas. **Requiere una segunda cuenta.**
 - [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
 - [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede

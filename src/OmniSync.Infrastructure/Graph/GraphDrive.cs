@@ -470,7 +470,8 @@ public sealed class GraphDrive(
             item.GetProperty("name").GetString()!,
             folder ? ItemKind.Folder : ItemKind.File,
             content,
-            item.TryGetProperty("eTag", out var eTag) ? eTag.GetString() : null);
+            item.TryGetProperty("eTag", out var eTag) ? eTag.GetString() : null,
+            item.TryGetProperty("lastModifiedDateTime", out var modified) && modified.TryGetDateTimeOffset(out var when) ? when : null);
     }
 
     private static string ComputeEmptyHash()

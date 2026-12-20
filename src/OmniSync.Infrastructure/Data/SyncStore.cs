@@ -6,7 +6,7 @@ using OmniSync.Infrastructure.Local;
 namespace OmniSync.Infrastructure.Data;
 
 /// <summary>Un elemento de la nube como lo entrega la consulta de cambios: por identificadores.</summary>
-public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKind Kind, FileContent? Content = null, string? ETag = null);
+public sealed record RemoteNode(string Id, string ParentId, string Name, ItemKind Kind, FileContent? Content = null, string? ETag = null, DateTimeOffset? Modified = null);
 
 /// <summary>Algo que se hizo con un archivo o carpeta, para contárselo a la persona.</summary>
 /// <param name="Path">Termina en «/» si es una carpeta.</param>

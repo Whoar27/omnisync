@@ -51,4 +51,13 @@ public sealed class TrashRulesTests
         Assert.Equal("a (borrado 20261220-153005-2).txt", TrashRules.CloudName("a.txt", at, 2));
         Assert.Equal(".env (borrado 20261220-153005)", TrashRules.CloudName(".env", at, 1));
     }
+
+    [Theory]
+    [InlineData("a.txt", "a.txt")]
+    [InlineData("a (borrado 20261220-153005).txt", "a.txt")]
+    [InlineData("a (borrado 20261220-153005-2).txt", "a.txt")]
+    [InlineData(".env (borrado 20261220-153005)", ".env")]
+    [InlineData("informe (borrado) final.txt", "informe (borrado) final.txt")]
+    public void The_original_name_is_recovered_from_the_trash_name(string stored, string original) =>
+        Assert.Equal(original, TrashRules.OriginalName(stored));
 }

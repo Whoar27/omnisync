@@ -494,6 +494,38 @@ public sealed class SyncServiceTests : IDisposable, IRecycleBin, IRecycledFiles
     }
 
     [Fact]
+    public async Task The_trash_list_is_read_from_the_cloud_so_another_computer_sees_it()
+    {
+        var root = await SyncedAsync(("sub/a.txt", "uno"), ("b.txt", "dos"));
+        File.Delete(Path.Combine(root, "sub", "a.txt"));
+        await _service.SyncAllAsync(default);
+        File.Delete(Path.Combine(root, "b.txt"));
+        await _service.SyncAllAsync(default);
+        var ids = _service.Deletions.Select(Id).Order().ToList();
+
+        // Otro equipo de la misma persona: otra base de datos, la misma nube y la misma configuración.
+        var second = new SyncService(
+            new ConfigStore(_temp.Full("config.json")), SyncStore.Open(_temp.Full("otra.db")),
+            _cloud, _cloud, this, new FolderLimits([], []), "PC2", this);
+        Assert.Empty(second.Deletions);
+
+        await second.RefreshTrashAsync(default);
+
+        Assert.Equal(["b.txt", "sub/a.txt"], second.Deletions.Select(d => d.Path).Order());
+        Assert.Equal(ids, second.Deletions.Select(Id).Order());
+        Assert.All(second.Deletions, d => Assert.True(d.Content is not null));
+
+        await second.RefreshTrashAsync(default);
+        Assert.Equal(2, second.Deletions.Count); // Repetirlo no duplica nada.
+
+        // Si desde otro equipo se restaura o se borra definitivamente, desaparece de esta lista.
+        await _service.RestoreAsync(_service.Deletions.Single(d => d.Path == "b.txt"), default);
+        await second.RefreshTrashAsync(default);
+        Assert.Equal(["sub/a.txt"], second.Deletions.Select(d => d.Path));
+        second.Dispose();
+    }
+
+    [Fact]
     public async Task What_stays_in_the_trash_past_the_limit_moves_on_to_the_cloud_bin_by_itself()
     {
         var root = await SyncedAsync(("a.txt", "uno"), ("b.txt", "dos"));

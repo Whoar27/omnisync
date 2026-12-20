@@ -1335,6 +1335,12 @@ public sealed class SyncService(
             await SyncAsync(folder, cancellationToken);
         }
 
+        if (!Config.Paused && DateTimeOffset.UtcNow - _lastTrashRead >= TimeSpan.FromMinutes(5))
+        {
+            _lastTrashRead = DateTimeOffset.UtcNow;
+            await RefreshTrashNowAsync(cancellationToken);
+        }
+
         if (!Config.Paused && DateTimeOffset.UtcNow - _lastExpiry >= TimeSpan.FromHours(6))
         {
             _lastExpiry = DateTimeOffset.UtcNow;
@@ -1346,6 +1352,81 @@ public sealed class SyncService(
     public int TrashDays { get; set; } = 30;
 
     private DateTimeOffset _lastExpiry = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastTrashRead = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Pone la lista de la Papelera al día con lo que hay en la papelera de la persona en la nube: así
+    /// se ve igual en todos sus equipos. Solo cambia la lista; ningún archivo se toca.
+    /// </summary>
+    public Task RefreshTrashAsync(CancellationToken cancellationToken) => LockedAsync(() => RefreshTrashNowAsync(cancellationToken), cancellationToken);
+
+    private async Task RefreshTrashNowAsync(CancellationToken cancellationToken)
+    {
+        if (Config.PersonFolderId is not { } person)
+        {
+            return;
+        }
+
+        try
+        {
+            var trash = await cloud.FindChildAsync(person, TrashRules.CloudFolder, cancellationToken);
+            var files = new Dictionary<string, (string Folder, string Path, RemoteNode Node)>();
+            if (trash is { Kind: ItemKind.Folder })
+            {
+                var nodes = (await cloud.GetChangesAsync(trash.Id, null, cancellationToken)).Changed.ToDictionary(n => n.Id);
+                foreach (var node in nodes.Values.Where(n => n.Kind == ItemKind.File))
+                {
+                    var names = new List<string> { TrashRules.OriginalName(node.Name) };
+                    var parent = node.ParentId;
+                    while (parent != trash.Id && nodes.TryGetValue(parent, out var up))
+                    {
+                        names.Insert(0, up.Name);
+                        parent = up.ParentId;
+                    }
+
+                    if (parent == trash.Id && names.Count >= 2)
+                    {
+                        files[node.Id] = (names[0], string.Join('/', names.Skip(1)), node);
+                    }
+                }
+            }
+            else if (trash is not null)
+            {
+                return;
+            }
+
+            var known = Deletions.Where(d => InTrash(d) && CloudId(d) is not null).ToList();
+            var knownIds = known.Select(CloudId).ToHashSet();
+            var added = new List<ActivityEntry>();
+            foreach (var (id, (folder, path, node)) in files.Where(f => !knownIds.Contains(f.Key)).OrderBy(f => f.Value.Node.Modified))
+            {
+                var entry = new ActivityEntry(
+                    node.Modified ?? DateTimeOffset.Now, folder, OperationType.RecycleRemote, path, "@" + id, Content: node.Content);
+                added.Add(entry with { Id = store.AddActivity(entry) });
+            }
+
+            // Lo que ya no está en la papelera de la nube (restaurado o borrado desde otro equipo) sale de la lista.
+            var gone = known.Where(d => !d.Path.EndsWith('/') && !files.ContainsKey(CloudId(d)!)).ToList();
+            gone.ForEach(g => store.RemoveActivity(g.Id));
+
+            if (added.Count > 0 || gone.Count > 0)
+            {
+                lock (_statusLock)
+                {
+                    _deletions.RemoveAll(d => gone.Any(g => g.Id == d.Id));
+                    _activity.RemoveAll(d => gone.Any(g => g.Id == d.Id));
+                    _deletions.AddRange(added);
+                    _deletions.Sort((a, b) => b.Id.CompareTo(a.Id));
+                }
+
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        catch (CloudException)
+        {
+            // Sin conexión se queda la lista que había.
+        }
+    }
 
     /// <summary>Lo que lleva más de <see cref="TrashDays"/> días en la papelera propia pasa a la de OneDrive.</summary>
     public Task ExpireTrashAsync(CancellationToken cancellationToken) => LockedAsync(() => ExpireTrashNowAsync(cancellationToken), cancellationToken);

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/logo.svg" alt="OmniSync" width="120" height="120" />
+  <img src="docs/assets/logo.png" alt="OmniSync" width="120" height="120" />
   <h1>OmniSync</h1>
   <p><strong>Sincroniza las carpetas de Windows de varias personas en un mismo almacenamiento de OneDrive, sin perder nunca un archivo.</strong></p>
 

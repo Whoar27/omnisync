@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/Whoar27/omnisync/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/Whoar27/omnisync?include_prereleases&label=versi%C3%B3n&color=0f62fe&style=for-the-badge" /></a>
     <img alt="Windows 10 y 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white" />
-    <img alt="Licencia" src="https://img.shields.io/badge/licencia-EULA-6e7781?style=for-the-badge" />
+    <img alt="Licencia" src="https://img.shields.io/badge/licencia-MIT-2ea44f?style=for-the-badge" />
   </p>
 
   <p>
@@ -148,8 +148,8 @@ Genera `dist\instalador\OmniSyncApp-v2.0.0-Setup.exe` y los archivos de actualiz
 
 **OmniSync no es un producto oficial de Microsoft Corporation.** Es una herramienta independiente, sin relación, patrocinio ni certificación de Microsoft. Los nombres «OneDrive» y «Microsoft Graph» se usan solo de forma descriptiva y están sujetos a los términos de servicio de Microsoft.
 
-El autor **no se hace responsable de pérdidas de información**, corrupción de datos o suspensión de cuentas. **Mantén copias de seguridad independientes de tu información.**
+El autor, como indica la licencia, **no se hace responsable de pérdidas de información**, corrupción de datos o suspensión de cuentas. **Mantén copias de seguridad independientes de tu información.**
 
 ## 📄 Licencia
 
-Se distribuye bajo una licencia de usuario final. Consulta el archivo [`LICENSE`](LICENSE) para ver los términos completos.
+Software libre y de código abierto bajo la [licencia MIT](LICENSE): puedes usarlo, copiarlo, modificarlo y distribuirlo libremente, sin coste.

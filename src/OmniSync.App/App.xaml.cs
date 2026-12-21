@@ -114,7 +114,7 @@ public partial class App : Application, IDisposable
 
         await _model.StartAsync();
         QueueRefresh(); // Empieza a vigilar aunque no haya habido cambios.
-        _updates = new Updates();
+        _updates = new Updates(() => Dispatcher.Invoke(() => _service!.Status.All(s => s.State != FolderState.Syncing) && _model!.Transfer is null));
         _updates.Start();
         if (background && _model.Step != Screen.Status)
         {

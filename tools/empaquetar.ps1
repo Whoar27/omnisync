@@ -21,4 +21,9 @@ if ($LASTEXITCODE -ne 0) { throw "Falló la publicación." }
 vpk pack --packId OmniSyncApp --packVersion $Version --packDir $publish --mainExe OmniSync.exe --runtime win-x64 `
     --packTitle OmniSync --packAuthors Whoar --icon (Join-Path $root "src\OmniSync.App\Assets\omnisync.ico") --outputDir $output
 if ($LASTEXITCODE -ne 0) { throw "Falló el empaquetado." }
-Write-Host "Listo: $output"
+# Velopack lo llama «<id>-win-Setup.exe»; para quien lo descarga es mejor con la versión en el nombre.
+Move-Item (Join-Path $output "OmniSyncApp-win-Setup.exe") (Join-Path $output "OmniSyncApp-v$Version-Setup.exe") -Force
+# La lista de archivos del lote tiene que seguir el nuevo nombre, o subirlo con «vpk upload» fallaría.
+$assets = Join-Path $output "assets.win.json"
+(Get-Content $assets -Raw).Replace("OmniSyncApp-win-Setup.exe", "OmniSyncApp-v$Version-Setup.exe") | Set-Content $assets -NoNewline
+Write-Host "Listo: $output\OmniSyncApp-v$Version-Setup.exe"

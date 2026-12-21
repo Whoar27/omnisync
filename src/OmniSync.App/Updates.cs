@@ -5,10 +5,12 @@ using Velopack;
 namespace OmniSync.App;
 
 /// <summary>
-/// Busca versiones nuevas cada pocas horas y las deja descargadas. Se aplican al volver a abrir la aplicación:
-/// nunca se reinicia a mitad de una sincronización. Sin instalar, o sin dirección de actualizaciones, no hace nada.
+/// Busca versiones nuevas cada pocas horas, las descarga y las instala solas. La aplicación se reinicia solo cuando
+/// no hay nada sincronizándose; si se cortara por cualquier motivo, la sincronización continúa donde estaba (el diario
+/// lo permite). Sin instalar, o sin dirección de actualizaciones, no hace nada.
 /// </summary>
-internal sealed class Updates : IDisposable
+/// <param name="isIdle">Verdadero cuando no se está sincronizando ni transfiriendo nada.</param>
+internal sealed class Updates(Func<bool> isIdle) : IDisposable
 {
     private static readonly TimeSpan Every = TimeSpan.FromHours(6);
 
@@ -46,7 +48,7 @@ internal sealed class Updates : IDisposable
         }
     }
 
-    private static async Task CheckAsync()
+    private async Task CheckAsync()
     {
         try
         {
@@ -59,6 +61,22 @@ internal sealed class Updates : IDisposable
             if (await manager.CheckForUpdatesAsync() is { } found)
             {
                 await manager.DownloadUpdatesAsync(found);
+
+                // Se espera a un momento tranquilo: hasta una hora; si no llega, se vuelve a intentar en la próxima ronda.
+                for (var wait = 0; wait < 60; wait++)
+                {
+                    if (isIdle())
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(5));
+                        if (isIdle())
+                        {
+                            manager.ApplyUpdatesAndRestart(found);
+                            return;
+                        }
+                    }
+
+                    await Task.Delay(TimeSpan.FromMinutes(1));
+                }
             }
         }
 #pragma warning disable CA1031 // Una actualización que falla nunca debe molestar: se reintenta en la próxima ronda.

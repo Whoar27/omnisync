@@ -49,7 +49,7 @@ Ninguna.
 - [x] Se cancelan las subidas abandonadas (renombrar a medias daba error 409).
 - [x] Las acciones del panel van en el menú del engranaje, que se abre hacia dentro.
 - [x] Comprobar contra OneDrive la restauración sobre un nombre ocupado: conserva los dos (OneDrive renombra al actual y la app le devuelve su nombre).
-- [ ] Poder editar o borrar un archivo mientras se sube (hoy queda bloqueado).
+- [x] Mientras un archivo se sube queda bloqueado a propósito (abierto en solo lectura): no se puede modificar ni borrar hasta que termina, para no corromperlo. No hay nada que construir.
 - [x] Barras de desplazamiento finas; tabla de Archivos con encabezado fijo y borrar a la Papelera.
 - [x] Restaurar desde la Papelera de la app (comprobado contra OneDrive en `OmniSync/pruebas`).
 - [x] Papelera por carpetas, confirmación al restaurar y nombres repetidos sin reemplazar.

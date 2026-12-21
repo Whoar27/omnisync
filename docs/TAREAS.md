@@ -13,11 +13,12 @@ Ninguna.
 - [x] Opción `--perfil` para abrir dos instancias de prueba con datos separados.
 - [x] Carpetas compartidas entre personas de la misma cuenta (decisión 36).
 - [x] Entrada «OmniSync» en el panel del Explorador con accesos directos (decisión 37).
-- [ ] El instalador debe quitar la entrada del Explorador y la carpeta de accesos al desinstalar.
+- [x] El instalador quita la entrada del Explorador y los accesos directos al desinstalar (decisión 38).
+- [x] Prueba de dos equipos con la misma cuenta (dos perfiles).
+- [ ] Probar el instalador: instalar, abrir, actualizar y desinstalar en un PC limpio. Firmarlo cuando haya certificado.
 - [ ] Prueba en un segundo PC con Windows (idealmente limpio) antes de entregar.
-- [ ] Probar la interfaz completa con una cuenta y carpetas de prueba.
-- [ ] Instalador y actualizaciones con Velopack. Ojo: instala en `%LOCALAPPDATA%\<id>`; el id no puede
-      coincidir con la carpeta de datos `%LOCALAPPDATA%\OmniSync`, o desinstalar borraría la base.
+- [x] Probar la interfaz completa con una cuenta y carpetas de prueba.
+- [x] Instalador y actualizaciones con Velopack: `tools\empaquetar.ps1` (decisión 38).
 
 ## Terminadas
 - [x] Instalar el SDK de .NET 10 y Visual Studio Community.

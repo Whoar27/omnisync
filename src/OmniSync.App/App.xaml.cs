@@ -12,6 +12,7 @@ using OmniSync.Infrastructure.Engine;
 using OmniSync.Infrastructure.Execution;
 using OmniSync.Infrastructure.Graph;
 using OmniSync.Infrastructure.Local;
+using Velopack;
 using Forms = System.Windows.Forms;
 
 namespace OmniSync.App;
@@ -34,6 +35,19 @@ public partial class App : Application, IDisposable
     private TrayFlyout? _flyout;
     private FolderWatcher? _watcher;
     private HashSet<string> _alerted = [];
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        // Solo con la aplicación instalada: sin instalar (desarrollo) no hace nada.
+        VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ => Installation.BeforeUninstall())
+            .Run();
+
+        App app = new();
+        app.InitializeComponent();
+        app.Run();
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -100,6 +114,8 @@ public partial class App : Application, IDisposable
 
         await _model.StartAsync();
         QueueRefresh(); // Empieza a vigilar aunque no haya habido cambios.
+        _updates = new Updates();
+        _updates.Start();
         if (background && _model.Step != Screen.Status)
         {
             ShowWindow();
@@ -115,6 +131,7 @@ public partial class App : Application, IDisposable
     public void Dispose()
     {
         _showWait?.Unregister(null);
+        _updates?.Dispose();
         _tray?.Dispose();
         _watcher?.Dispose();
         _model?.Dispose();
@@ -171,6 +188,7 @@ public partial class App : Application, IDisposable
         });
     }
 
+    private Updates? _updates;
     private string? _entryShown;
 
     /// <summary>La entrada «OmniSync» del Explorador sigue a las carpetas configuradas. Los perfiles de prueba no la crean.</summary>

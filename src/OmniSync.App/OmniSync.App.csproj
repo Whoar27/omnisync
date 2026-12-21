@@ -15,7 +15,14 @@
     <AssemblyName>OmniSync</AssemblyName>
     <RootNamespace>OmniSync.App</RootNamespace>
     <ApplicationIcon>Assets\omnisync.ico</ApplicationIcon>
+    <StartupObject>OmniSync.App.App</StartupObject>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Velopack necesita su propio Main para aplicar actualizaciones y atender la instalación antes que WPF. -->
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\omnisync.ico" />
@@ -29,6 +36,10 @@
   <ItemGroup>
     <!-- Identificador de la aplicación registrada en Microsoft. No va al repositorio. -->
     <None Include="omnisync.json" Condition="Exists('omnisync.json')" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
 </Project>

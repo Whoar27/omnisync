@@ -18,7 +18,7 @@ if ($LASTEXITCODE -ne 0) { throw "Falló la publicación." }
 
 # El id NO puede ser OmniSync: Velopack instala en %LOCALAPPDATA%\<id> y desinstalar borra esa carpeta,
 # y ahí viven los datos de la persona.
-vpk pack --packId Whoar.OmniSyncApp --packVersion $Version --packDir $publish --mainExe OmniSync.exe --runtime win-x64 `
+vpk pack --packId OmniSyncApp --packVersion $Version --packDir $publish --mainExe OmniSync.exe --runtime win-x64 `
     --packTitle OmniSync --packAuthors Whoar --icon (Join-Path $root "src\OmniSync.App\Assets\omnisync.ico") --outputDir $output
 if ($LASTEXITCODE -ne 0) { throw "Falló el empaquetado." }
 Write-Host "Listo: $output"
